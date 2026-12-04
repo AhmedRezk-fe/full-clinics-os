@@ -1,6 +1,12 @@
-// Prisma schema — Foundation. Every clinic-owned table carries tenant_id;
-// every booking/patient/invoice/finance row also carries branch_id.
-// Money is NEVER mixed across branches: branch_id is immutable after issue.
+// Prisma schema — Foundation + Slice 1 (Booking + Inbox).
+// Every clinic-owned table carries tenant_id; every booking/patient/
+// invoice/finance row also carries branch_id. Money is NEVER mixed
+// across branches: branch_id is immutable after issue.
+// Research: Wittify Virtual Branch (confirm/check-in/start/complete/
+// no-show, reschedule+reason, cancel+reason frees the slot) + Saudi
+// clinic needs (real availability by doctor, Arabic-first, WhatsApp
+// reminders 24h+2h, one-tap reschedule/cancel, waitlist auto-fill,
+// PDPL: booking data is sensitive, collect only what booking needs).
 generator client {
   provider = "prisma-client-js"
 }
@@ -25,6 +31,12 @@ model Tenant {
   locale    String   @default("ar-SA")
   branches  Branch[]
   users     User[]
+  doctors   Doctor[]
+  services  Service[]
+  patients  Patient[]
+  appointments Appointment[]
+  waitlist  WaitlistEntry[]
+  conversations Conversation[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -35,6 +47,12 @@ model Branch {
   name      String
   city      String
   users     User[]
+  doctors   Doctor[]
+  services  Service[]
+  patients  Patient[]
+  appointments Appointment[]
+  waitlist  WaitlistEntry[]
+  conversations Conversation[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([tenantId])
@@ -55,3 +73,208 @@ model User {
   @@unique([tenantId, email])
   @@index([tenantId, branchId])
 }
+
+enum AppointmentStatus {
+  PENDING
+  DOCTOR_ACCEPTED
+  DOCTOR_REJECTED
+  CANCELLED
+  RESCHEDULED
+  CHECKED_IN
+  NO_SHOW
+  COMPLETED
+}
+
+enum CancelledBy {
+  PATIENT
+  DOCTOR
+  CLINIC
+  SYSTEM
+}
+
+enum Channel {
+  WHATSAPP
+  WEBSITE
+  INSTAGRAM
+  MESSENGER
+  TELEGRAM
+}
+
+enum AiMode {
+  AI_ACTIVE
+  AI_SUGGEST_ONLY
+  HUMAN_TAKEOVER
+  AI_PAUSED
+}
+
+enum MessageSender {
+  PATIENT
+  AI
+  STAFF
+  SYSTEM
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  READ
+  FAILED
+}
+
+enum WaitlistStatus {
+  WAITING
+  OFFERED
+  BOOKED
+  EXPIRED
+}
+
+model Doctor {
+  id           String        @id @default(cuid())
+  tenantId     String
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  branchId     String
+  branch       Branch        @relation(fields: [branchId], references: [id])
+  name         String
+  specialty    String
+  phone        String?
+  active       Boolean       @default(true)
+  services     Service[]
+  appointments Appointment[]
+  waitlist     WaitlistEntry[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  @@index([tenantId, branchId])
+}
+
+model Service {
+  id           String        @id @default(cuid())
+  tenantId     String
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  branchId     String
+  branch       Branch        @relation(fields: [branchId], references: [id])
+  doctorId     String?
+  doctor       Doctor?       @relation(fields: [doctorId], references: [id])
+  name         String
+  durationMin  Int           @default(30)
+  priceSar     Int           @default(0)
+  active       Boolean       @default(true)
+  appointments Appointment[]
+  waitlist     WaitlistEntry[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  @@index([tenantId, branchId])
+}
+
+model Patient {
+  id           String        @id @default(cuid())
+  tenantId     String
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  branchId     String
+  branch       Branch        @relation(fields: [branchId], references: [id])
+  name         String
+  phone        String
+  locale       String        @default("ar-SA")
+  appointments Appointment[]
+  conversations Conversation[]
+  waitlist     WaitlistEntry[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  @@unique([tenantId, phone])
+  @@index([tenantId, branchId])
+}
+
+model Appointment {
+  id            String            @id @default(cuid())
+  tenantId      String
+  tenant        Tenant            @relation(fields: [tenantId], references: [id])
+  branchId      String
+  branch        Branch            @relation(fields: [branchId], references: [id])
+  doctorId      String
+  doctor        Doctor            @relation(fields: [doctorId], references: [id])
+  serviceId     String
+  service       Service           @relation(fields: [serviceId], references: [id])
+  patientId     String
+  patient       Patient           @relation(fields: [patientId], references: [id])
+  startsAt      DateTime
+  endsAt        DateTime
+  status        AppointmentStatus @default(PENDING)
+  sourceChannel Channel           @default(WEBSITE)
+  cancelledBy   CancelledBy?
+  cancelReason  String?
+  refundPolicy  String?
+  notes         String?
+  history       AppointmentHistory[]
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  @@index([tenantId, branchId])
+  @@index([tenantId, doctorId, startsAt])
+}
+
+model AppointmentHistory {
+  id            String            @id @default(cuid())
+  tenantId      String
+  appointmentId String
+  appointment   Appointment       @relation(fields: [appointmentId], references: [id])
+  fromStatus    AppointmentStatus?
+  toStatus      AppointmentStatus
+  actor         String
+  reason        String?
+  createdAt     DateTime          @default(now())
+  @@index([tenantId, appointmentId])
+}
+
+model WaitlistEntry {
+  id            String         @id @default(cuid())
+  tenantId      String
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  branchId      String
+  branch        Branch         @relation(fields: [branchId], references: [id])
+  patientId     String
+  patient       Patient        @relation(fields: [patientId], references: [id])
+  doctorId      String?
+  doctor        Doctor?        @relation(fields: [doctorId], references: [id])
+  serviceId     String?
+  service       Service?       @relation(fields: [serviceId], references: [id])
+  preferredDate DateTime?
+  status        WaitlistStatus @default(WAITING)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  @@index([tenantId, branchId, status])
+}
+
+model Conversation {
+  id               String    @id @default(cuid())
+  tenantId         String
+  tenant           Tenant    @relation(fields: [tenantId], references: [id])
+  branchId         String
+  branch           Branch    @relation(fields: [branchId], references: [id])
+  patientId        String?
+  patient          Patient?  @relation(fields: [patientId], references: [id])
+  channel          Channel   @default(WHATSAPP)
+  aiMode           AiMode    @default(AI_ACTIVE)
+  assignedToUserId String?
+  status           String    @default("OPEN")
+  lastMessageAt    DateTime?
+  messages         Message[]
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  @@index([tenantId, branchId, status])
+}
+
+model Message {
+  id             String        @id @default(cuid())
+  tenantId       String
+  conversationId String
+  conversation   Conversation  @relation(fields: [conversationId], references: [id])
+  sender         MessageSender
+  senderName     String?
+  body           String
+  // Rich card inside chat: doctor / calendar / branch / payment card.
+  cardType       String?
+  cardData       Json?
+  status         MessageStatus @default(SENT)
+  createdAt      DateTime      @default(now())
+  @@index([tenantId, conversationId])
+}
+
+// Slice 1 relations on Foundation models.
