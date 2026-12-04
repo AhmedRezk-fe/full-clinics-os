@@ -67,7 +67,10 @@ jobs:
       - name: Install
         working-directory: backend
         run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Typecheck
+      - name: Prisma generate
+        working-directory: backend
+        run: npx prisma generate
+                - name: Typecheck
         working-directory: backend
         run: npx tsc --noEmit
       - name: Prisma validate
