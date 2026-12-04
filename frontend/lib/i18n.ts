@@ -11,12 +11,13 @@ import { googleAr, googleEn } from '@/features/google/i18n/google.i18n';
 import { shellAr, shellEn } from '@/features/shell/i18n/shell.i18n';
 import { authAr, authEn } from '@/features/auth/i18n/auth.i18n';
 import { overviewAr, overviewEn } from '@/features/overview/i18n/overview.i18n';
+import { uiAr, uiEn } from '@/features/ui/i18n/ui.i18n';
 
 export type Locale = 'ar-SA' | 'ar-SA-Hejazi' | 'ar-EG' | 'ar-AE' | 'ar' | 'en';
 export const ALL_LOCALES: Locale[] = ['ar-SA', 'ar-SA-Hejazi', 'ar-EG', 'ar-AE', 'ar', 'en'];
 
 const arBase = {
-  ...websiteAr, ...financeAr, ...emrAr, ...qaAr, ...insuranceAr, ...googleAr, ...shellAr, ...authAr, ...overviewAr,
+  ...websiteAr, ...financeAr, ...emrAr, ...qaAr, ...insuranceAr, ...googleAr, ...shellAr, ...authAr, ...overviewAr, ...uiAr,
   'app.name': 'كلايد — نظام العيادات', 'app.tagline': 'مفيش مريض يضيع من عيادتك تاني',
   'common.loading': 'جاري التحميل…', 'common.currency_sar': 'ر.س',
   'common.all_branches': 'كل الفروع', 'common.error_loading': 'حصل خطأ أثناء التحميل — حاول تاني', 'common.retry': 'إعادة المحاولة',
@@ -59,7 +60,7 @@ const arBase = {
   'reminders.title': 'التذكيرات', 'reminders.schedule': 'جدولة التذكيرات',
 };
 const enBase = {
-  ...websiteEn, ...financeEn, ...emrEn, ...qaEn, ...insuranceEn, ...googleEn, ...shellEn, ...authEn, ...overviewEn,
+  ...websiteEn, ...financeEn, ...emrEn, ...qaEn, ...insuranceEn, ...googleEn, ...shellEn, ...authEn, ...overviewEn, ...uiEn,
   'app.name': 'CLADE — Clinics OS', 'app.tagline': 'No patient lost from your clinic again',
   'common.loading': 'Loading…', 'common.currency_sar': 'SAR',
   'common.all_branches': 'All branches', 'common.error_loading': 'Failed to load — try again', 'common.retry': 'Retry',
