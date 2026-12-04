@@ -39,6 +39,19 @@ async function main() {
       lines: { create: [{ tenantId: tenant.id, description: 'كشف عام', quantity: 1, unitPriceSar: 200, amountSar: 200 }] },
     },
   });
+  // Slice 3 demo: finance add-on ON for the demo clinic, one published
+  // home page, one manual income row + one expense + one earned commission.
+  await prisma.tenant.update({ where: { id: tenant.id }, data: { financeEnabled: true, brandColor: '#0B5FFF' } });
+  await prisma.page.create({
+    data: {
+      tenantId: tenant.id, slug: 'home', kind: 'HOME', title: 'عيادة النور لطب الأسنان', published: true,
+      body: [{ type: 'hero', title: 'عيادة النور لطب الأسنان', subtitle: 'احجز موعدك أونلاين — في دقيقة' }],
+      seoTitle: 'عيادة النور لطب الأسنان — الرياض', seoDescription: 'حجز أونلاين، دكاترة أسنان، تقويم وتنظيف — فرع العليا، الرياض.', seoKeywords: 'عيادة أسنان الرياض، حجز أسنان، تقويم',
+    },
+  });
+  await prisma.incomeEntry.create({ data: { tenantId: tenant.id, branchId: branch.id, source: 'MANUAL', category: 'products', amountSar: 150, date: new Date('2026-12-02T10:00:00Z'), method: 'CASH', note: 'بيع منتجات عناية', recordedBy: 'seed' } });
+  await prisma.expense.create({ data: { tenantId: tenant.id, branchId: branch.id, category: 'RENT', amountSar: 8000, date: new Date('2026-12-01T10:00:00Z'), method: 'TRANSFER', note: 'إيجار ديسمبر', recordedBy: 'seed' } });
+  await prisma.doctorCommission.create({ data: { tenantId: tenant.id, branchId: branch.id, doctorId: drSara.id, appointmentId: appointment.id, amountSar: 20, status: 'EARNED', note: 'عمولة 10% من الكشف' } });
   const template = await prisma.campaignTemplate.create({
     data: { tenantId: tenant.id, name: 'تذكير متابعة 6 شهور', category: 'MARKETING', language: 'ar-SA', body: 'أهلاً {{name}}، مر 6 شهور على آخر زيارة — احجز متابعتك في عيادة النور.', metaApproved: true },
   });

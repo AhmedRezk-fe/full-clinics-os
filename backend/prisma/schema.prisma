@@ -34,6 +34,15 @@ model Tenant {
   name      String
   // Saudi default language; see docs on i18n. ar-SA = Saudi Arabic.
   locale    String   @default("ar-SA")
+  // Clinic website branding (public site + PWA use these only).
+  brandColor String?
+  logoUrl    String?
+  // Custom domain the clinic owns (e.g. clinic.com). Public site resolves
+  // the tenant by slug OR customDomain — server-side only, never from client.
+  customDomain String?  @unique
+  // Finance add-on (+SAR 20-30/month): OFF by default. When off, every
+  // /finance route returns 404 and Finance never appears in the menu.
+  financeEnabled Boolean @default(false)
   branches  Branch[]
   users     User[]
   doctors   Doctor[]
@@ -49,6 +58,10 @@ model Tenant {
   templates CampaignTemplate[]
   campaignEvents CampaignEvent[]
   reminders AppointmentReminder[]
+  pages     Page[]
+  incomeEntries IncomeEntry[]
+  expenses  Expense[]
+  commissions DoctorCommission[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -69,6 +82,9 @@ model Branch {
   payments  Payment[]
   refunds   Refund[]
   campaigns Campaign[]
+  incomeEntries IncomeEntry[]
+  expenses  Expense[]
+  commissions DoctorCommission[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([tenantId])
@@ -82,6 +98,10 @@ model User {
   email     String
   name      String?
   role      Role     @default(VIEWER)
+  // Doctor account link: a DOCTOR-role user sees only their own commission
+  // rows (Finance). Null for non-doctor users. Set when the doctor account
+  // is created; the user↔doctor link itself lands in the Auth slice.
+  doctorId  String?
   // Auth provider: google | apple | email. Password hash only for email.
   provider  String   @default("email")
   createdAt DateTime @default(now())
@@ -218,6 +238,7 @@ model Doctor {
   services     Service[]
   appointments Appointment[]
   waitlist     WaitlistEntry[]
+  commissions  DoctorCommission[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   @@index([tenantId, branchId])
@@ -403,6 +424,7 @@ model Invoice {
   lines           InvoiceLine[]
   payments        Payment[]
   refunds         Refund[]
+  incomeEntries   IncomeEntry[]
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   @@unique([branchId, number])
@@ -553,4 +575,137 @@ model AppointmentReminder {
   updatedAt     DateTime       @updatedAt
   @@unique([appointmentId, type])
   @@index([tenantId, scheduledFor, status])
+}
+
+// ---- Slice 3: Clinic Website + PWA + Finance ----
+// Research: Wittify Healthcare (Arabic-first WhatsApp booking/reschedule,
+// reminders with one-tap reschedule, post-visit follow-up, staff handoff
+// with full context, audit logging) + Saudi clinic needs (bilingual site,
+// per-service pages, doctor profiles with qualifications, short booking
+// form, WhatsApp button, Google Map + hours + parking, insurance list,
+// reviews, PDPL, finance per branch: revenue/expenses/doctor commissions).
+// Public site data is read-only and tenant-scoped by slug/customDomain
+// resolved server-side; a public request can NEVER see another tenant.
+
+enum PageKind {
+  HOME
+  ABOUT
+  DOCTORS
+  SERVICES
+  BRANCHES
+  BOOKING
+  OFFERS
+  FAQ
+  CONTACT
+  POLICY
+  CUSTOM
+}
+
+// One row per public page of a clinic website. `body` is a JSON array of
+// sections ({ type: 'hero'|'text'|'doctors'|'services'|'map'|'faq'|'cta',
+// ... }) rendered by the clinic site. Only published pages are public.
+model Page {
+  id             String   @id @default(cuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id])
+  slug           String
+  kind           PageKind @default(CUSTOM)
+  title          String
+  body           Json     @default("[]")
+  seoTitle       String?
+  seoDescription String?
+  seoKeywords    String?
+  published      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  @@unique([tenantId, slug])
+  @@index([tenantId, published])
+}
+
+enum IncomeSource {
+  INVOICE
+  MANUAL
+}
+
+enum ExpenseCategory {
+  DOCTOR_SALARY
+  STAFF_SALARY
+  RENT
+  WEBSITE
+  SUBSCRIPTION
+  MARKETING
+  SUPPLIES
+  UTILITIES
+  OTHER
+}
+
+enum CommissionStatus {
+  EARNED
+  PAID
+}
+
+// Finance add-on (optional, +SAR 20-30/month). Income is AUTO from invoice
+// payments (source INVOICE, linked to the invoice) PLUS manual entries
+// (source MANUAL). Every row carries branch_id — money is never mixed.
+model IncomeEntry {
+  id          String       @id @default(cuid())
+  tenantId    String
+  tenant      Tenant       @relation(fields: [tenantId], references: [id])
+  branchId    String
+  branch      Branch       @relation(fields: [branchId], references: [id])
+  source      IncomeSource @default(MANUAL)
+  invoiceId   String?
+  invoice     Invoice?     @relation(fields: [invoiceId], references: [id])
+  category    String
+  amountSar   Int
+  date        DateTime     @default(now())
+  method      String?
+  note        String?
+  recordedBy  String
+  createdAt   DateTime     @default(now())
+  @@index([tenantId, branchId])
+  @@index([tenantId, date])
+}
+
+model Expense {
+  id          String          @id @default(cuid())
+  tenantId    String
+  tenant      Tenant          @relation(fields: [tenantId], references: [id])
+  branchId    String
+  branch      Branch          @relation(fields: [branchId], references: [id])
+  category    ExpenseCategory @default(OTHER)
+  amountSar   Int
+  date        DateTime        @default(now())
+  method      String?
+  // Reference to the stored invoice/receipt file (path or id) — the file
+  // itself is stored outside the DB; this is only a pointer, never content.
+  attachmentRef String?
+  note        String?
+  recordedBy  String
+  createdAt   DateTime        @default(now())
+  @@index([tenantId, branchId])
+  @@index([tenantId, date])
+  @@index([tenantId, category])
+}
+
+// Doctor commission: earned vs paid. A DOCTOR-role user lists only rows
+// whose doctorId matches their own account link (User.doctorId).
+model DoctorCommission {
+  id            String           @id @default(cuid())
+  tenantId      String
+  tenant        Tenant           @relation(fields: [tenantId], references: [id])
+  branchId      String
+  branch        Branch           @relation(fields: [branchId], references: [id])
+  doctorId      String
+  doctor        Doctor           @relation(fields: [doctorId], references: [id])
+  appointmentId String?
+  invoiceId     String?
+  amountSar     Int
+  status        CommissionStatus @default(EARNED)
+  paidAt        DateTime?
+  note          String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  @@index([tenantId, doctorId])
+  @@index([tenantId, branchId])
 }
