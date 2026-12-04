@@ -120,6 +120,10 @@ describe('Architecture check (feature-based, docs/CLADE-Feature-Based-Architectu
     expect(backendFeatures).toContain('finance');
     // Slice 4a introduced the EMR feature.
     expect(backendFeatures).toContain('emr');
+    // Slice 5 introduced QA + insurance (nphies) + Google.
+    expect(backendFeatures).toContain('qa');
+    expect(backendFeatures).toContain('insurance');
+    expect(backendFeatures).toContain('google');
     expect(problems).toEqual([]);
   });
 
@@ -146,6 +150,9 @@ describe('Architecture check (feature-based, docs/CLADE-Feature-Based-Architectu
       path.join(ROOT, 'frontend', 'app', 'clinic'),
       path.join(ROOT, 'frontend', 'app', 'dashboard', 'finance'),
       path.join(ROOT, 'frontend', 'app', 'dashboard', 'emr'),
+      path.join(ROOT, 'frontend', 'app', 'dashboard', 'qa'),
+      path.join(ROOT, 'frontend', 'app', 'dashboard', 'insurance'),
+      path.join(ROOT, 'frontend', 'app', 'dashboard', 'google'),
       path.join(ROOT, 'frontend', 'app', 'dashboard', 'settings'),
       path.join(ROOT, 'frontend', 'app', 'api', 'manifest'),
     ];

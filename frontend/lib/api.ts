@@ -23,6 +23,7 @@ export interface Campaign { id: string; name: string; status: string; template: 
 export interface CampaignEstimate { campaignId: string; audienceCount: number; estimatedCostSar: number; currency: string; perMessageSar: number }
 export interface CampaignFunnel { campaignId: string; name: string; status: string; sent: number; delivered: number; read: number; replied: number; booked: number; failed: number; costSar: number; revenueSar: number; costPerBookingSar: number | null }
 export interface RevenueBySource { sourceChannel: string; bookings: number; revenueSar: number }
+export interface Branch { id: string; name: string; city: string; address?: string | null; phone?: string | null }
 
 export const api = {
   bookings: (branchId?: string) => req<Appointment[]>(`/bookings${branchId ? `?branchId=${branchId}` : ''}`),
@@ -52,4 +53,6 @@ export const api = {
   // never calls the AI service directly and never holds its token/URL.
   aiChat: (body: { message: string; patientId?: string; branchId?: string; channel?: string }) =>
     req<{ intent: unknown; executed: boolean; reason?: string; appointment?: unknown }>('/ai/chat', { method: 'POST', body: JSON.stringify(body) }),
+  // Tenant branches (Slice 5) — dashboard dropdowns, never a raw id input.
+  branches: () => req<Branch[]>('/tenants/branches'),
 };
