@@ -68,3 +68,44 @@ describe('tenant isolation', () => {
     expect(matches(tenantScope('tenant-b'))).toBe(false);
   });
 });
+
+import { depositDue, seriesDates } from './booking.service';
+
+// Slice 4a — per-service deposit + recurring series dates.
+describe('depositDue', () => {
+  it('0 when the service has no deposit', () => {
+    expect(depositDue({ depositRequired: false }, 500)).toBe(0);
+    expect(depositDue({ depositRequired: true }, 500)).toBe(0);
+  });
+  it('fixed amount wins over pct', () => {
+    expect(depositDue({ depositRequired: true, depositAmountSar: 100, depositPct: 20 }, 500)).toBe(100);
+  });
+  it('pct of the service price, rounded', () => {
+    expect(depositDue({ depositRequired: true, depositPct: 20 }, 500)).toBe(100);
+    expect(depositDue({ depositRequired: true, depositPct: 10 }, 255)).toBe(26);
+  });
+  it('invalid pct / amount throw', () => {
+    expect(() => depositDue({ depositRequired: true, depositPct: 101 }, 500)).toThrow('0-100');
+    expect(() => depositDue({ depositRequired: true, depositPct: -1 }, 500)).toThrow('0-100');
+    expect(() => depositDue({ depositRequired: true, depositAmountSar: -5 }, 500)).toThrow('>= 0');
+  });
+});
+
+describe('seriesDates', () => {
+  const start = new Date('2026-12-07T10:00:00'); // Monday
+  it('weekly ×4 — every 7 days', () => {
+    expect(seriesDates(start, 'WEEKLY', 4).map((d) => d.toISOString().slice(0, 10))).toEqual([
+      '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28',
+    ]);
+  });
+  it('twice-weekly ×4 — +3/+4 days alternating', () => {
+    expect(seriesDates(start, 'TWICE_WEEKLY', 4).map((d) => d.toISOString().slice(0, 10))).toEqual([
+      '2026-12-07', '2026-12-10', '2026-12-14', '2026-12-17',
+    ]);
+  });
+  it('monthly ×3 — same day next months', () => {
+    expect(seriesDates(start, 'MONTHLY', 3).map((d) => d.toISOString().slice(0, 10))).toEqual([
+      '2026-12-07', '2027-01-07', '2027-02-07',
+    ]);
+  });
+});

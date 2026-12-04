@@ -1,0 +1,72 @@
+-- Slice 4a: EMR core (Clinical Depth) — visits/SOAP, allergies, medications,
+-- prescriptions (Wasfaty-ready fields only — NO live Wasfaty integration),
+-- attachments (file refs), EMR audit, recurring series, per-service deposits.
+-- Hand-written from schema.prisma (same as slices 1-3); verified by the E2E
+-- `migrate deploy` on real Postgres locally + in CI. Ahmed still runs
+-- `npx prisma generate && npx prisma migrate dev` on a normal machine.
+CREATE TYPE "VisitStatus" AS ENUM ('DRAFT','SIGNED');
+CREATE TYPE "AllergySeverity" AS ENUM ('MILD','MODERATE','SEVERE');
+CREATE TYPE "AttachmentKind" AS ENUM ('LAB_RESULT','RADIOLOGY','PHOTO_BEFORE','PHOTO_AFTER','DOCUMENT');
+CREATE TYPE "PrescriptionStatus" AS ENUM ('ISSUED','DISPENSED','CANCELLED');
+CREATE TYPE "SeriesFrequency" AS ENUM ('WEEKLY','TWICE_WEEKLY','MONTHLY');
+CREATE TYPE "SeriesStatus" AS ENUM ('ACTIVE','COMPLETED','CANCELLED');
+ALTER TABLE "Patient" ADD COLUMN "mrn" TEXT;
+ALTER TABLE "Patient" ADD COLUMN "nationalId" TEXT;
+ALTER TABLE "Patient" ADD COLUMN "dateOfBirth" TIMESTAMP(3);
+ALTER TABLE "Patient" ADD COLUMN "familyHeadId" TEXT;
+ALTER TABLE "Service" ADD COLUMN "depositRequired" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "Service" ADD COLUMN "depositAmountSar" INTEGER;
+ALTER TABLE "Service" ADD COLUMN "depositPct" INTEGER;
+ALTER TABLE "Service" ADD COLUMN "cancellationPolicy" TEXT;
+ALTER TABLE "Appointment" ADD COLUMN "seriesId" TEXT;
+ALTER TABLE "Appointment" ADD COLUMN "seriesOccurrence" INTEGER;
+CREATE TABLE "Visit" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "branchId" TEXT NOT NULL, "patientId" TEXT NOT NULL, "doctorId" TEXT NOT NULL, "appointmentId" TEXT, "status" "VisitStatus" NOT NULL DEFAULT 'DRAFT', "subjective" TEXT, "objective" TEXT, "assessment" TEXT, "plan" TEXT, "vitals" JSONB, "diagnoses" JSONB DEFAULT '[]', "visitMedications" JSONB DEFAULT '[]', "templateData" JSONB, "signedBy" TEXT, "signedAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL, CONSTRAINT "Visit_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "Allergy" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "branchId" TEXT NOT NULL, "patientId" TEXT NOT NULL, "allergen" TEXT NOT NULL, "severity" "AllergySeverity" NOT NULL DEFAULT 'MODERATE', "reaction" TEXT, "note" TEXT, "recordedBy" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "Allergy_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "PatientMedication" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "branchId" TEXT NOT NULL, "patientId" TEXT NOT NULL, "name" TEXT NOT NULL, "dose" TEXT, "frequency" TEXT, "startDate" TIMESTAMP(3), "endDate" TIMESTAMP(3), "active" BOOLEAN NOT NULL DEFAULT true, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "PatientMedication_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "Prescription" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "branchId" TEXT NOT NULL, "patientId" TEXT NOT NULL, "doctorId" TEXT NOT NULL, "visitId" TEXT, "items" JSONB NOT NULL, "status" "PrescriptionStatus" NOT NULL DEFAULT 'ISSUED', "wasfatyReady" BOOLEAN NOT NULL DEFAULT false, "code" TEXT NOT NULL, "issuedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "Prescription_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "Attachment" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "branchId" TEXT NOT NULL, "patientId" TEXT NOT NULL, "visitId" TEXT, "kind" "AttachmentKind" NOT NULL, "fileRef" TEXT NOT NULL, "fileName" TEXT, "mimeType" TEXT, "note" TEXT, "uploadedBy" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "Attachment_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "EmrAudit" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "branchId" TEXT NOT NULL, "patientId" TEXT, "actor" TEXT NOT NULL, "action" TEXT NOT NULL, "entity" TEXT NOT NULL, "entityId" TEXT, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "EmrAudit_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "AppointmentSeries" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "branchId" TEXT NOT NULL, "patientId" TEXT NOT NULL, "doctorId" TEXT NOT NULL, "serviceId" TEXT NOT NULL, "frequency" "SeriesFrequency" NOT NULL, "occurrences" INTEGER NOT NULL, "startDate" TIMESTAMP(3) NOT NULL, "status" "SeriesStatus" NOT NULL DEFAULT 'ACTIVE', "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "AppointmentSeries_pkey" PRIMARY KEY ("id"));
+CREATE UNIQUE INDEX "Patient_tenantId_mrn_key" ON "Patient"("tenantId", "mrn");
+CREATE UNIQUE INDEX "Allergy_tenantId_patientId_allergen_key" ON "Allergy"("tenantId", "patientId", "allergen");
+CREATE INDEX "Visit_tenantId_patientId_idx" ON "Visit"("tenantId", "patientId");
+CREATE INDEX "Visit_tenantId_doctorId_idx" ON "Visit"("tenantId", "doctorId");
+CREATE INDEX "Allergy_tenantId_patientId_idx" ON "Allergy"("tenantId", "patientId");
+CREATE INDEX "PatientMedication_tenantId_patientId_active_idx" ON "PatientMedication"("tenantId", "patientId", "active");
+CREATE INDEX "Prescription_tenantId_patientId_idx" ON "Prescription"("tenantId", "patientId");
+CREATE INDEX "Prescription_tenantId_code_idx" ON "Prescription"("tenantId", "code");
+CREATE INDEX "Attachment_tenantId_patientId_idx" ON "Attachment"("tenantId", "patientId");
+CREATE INDEX "Attachment_tenantId_visitId_idx" ON "Attachment"("tenantId", "visitId");
+CREATE INDEX "EmrAudit_tenantId_patientId_idx" ON "EmrAudit"("tenantId", "patientId");
+CREATE INDEX "EmrAudit_tenantId_createdAt_idx" ON "EmrAudit"("tenantId", "createdAt");
+CREATE INDEX "AppointmentSeries_tenantId_patientId_idx" ON "AppointmentSeries"("tenantId", "patientId");
+ALTER TABLE "Patient" ADD CONSTRAINT "Patient_familyHeadId_fkey" FOREIGN KEY ("familyHeadId") REFERENCES "Patient"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "Appointment" ADD CONSTRAINT "Appointment_seriesId_fkey" FOREIGN KEY ("seriesId") REFERENCES "AppointmentSeries"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "Visit" ADD CONSTRAINT "Visit_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Visit" ADD CONSTRAINT "Visit_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Visit" ADD CONSTRAINT "Visit_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Visit" ADD CONSTRAINT "Visit_doctorId_fkey" FOREIGN KEY ("doctorId") REFERENCES "Doctor"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Visit" ADD CONSTRAINT "Visit_appointmentId_fkey" FOREIGN KEY ("appointmentId") REFERENCES "Appointment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "Allergy" ADD CONSTRAINT "Allergy_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Allergy" ADD CONSTRAINT "Allergy_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Allergy" ADD CONSTRAINT "Allergy_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "PatientMedication" ADD CONSTRAINT "PatientMedication_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "PatientMedication" ADD CONSTRAINT "PatientMedication_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "PatientMedication" ADD CONSTRAINT "PatientMedication_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Prescription" ADD CONSTRAINT "Prescription_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Prescription" ADD CONSTRAINT "Prescription_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Prescription" ADD CONSTRAINT "Prescription_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Prescription" ADD CONSTRAINT "Prescription_doctorId_fkey" FOREIGN KEY ("doctorId") REFERENCES "Doctor"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Prescription" ADD CONSTRAINT "Prescription_visitId_fkey" FOREIGN KEY ("visitId") REFERENCES "Visit"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "Attachment" ADD CONSTRAINT "Attachment_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Attachment" ADD CONSTRAINT "Attachment_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Attachment" ADD CONSTRAINT "Attachment_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Attachment" ADD CONSTRAINT "Attachment_visitId_fkey" FOREIGN KEY ("visitId") REFERENCES "Visit"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "EmrAudit" ADD CONSTRAINT "EmrAudit_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "EmrAudit" ADD CONSTRAINT "EmrAudit_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "EmrAudit" ADD CONSTRAINT "EmrAudit_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "AppointmentSeries" ADD CONSTRAINT "AppointmentSeries_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "AppointmentSeries" ADD CONSTRAINT "AppointmentSeries_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "AppointmentSeries" ADD CONSTRAINT "AppointmentSeries_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "AppointmentSeries" ADD CONSTRAINT "AppointmentSeries_doctorId_fkey" FOREIGN KEY ("doctorId") REFERENCES "Doctor"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "AppointmentSeries" ADD CONSTRAINT "AppointmentSeries_serviceId_fkey" FOREIGN KEY ("serviceId") REFERENCES "Service"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 // Pure helpers — unit-tested without a DB (see booking.service.spec.ts).
@@ -40,6 +40,41 @@ export function canTransition(from: string, to: string): boolean {
   return (ALLOWED_TRANSITIONS[from as AppointmentStatusLike] ?? []).includes(to as AppointmentStatusLike);
 }
 
+// Per-service deposit (Slice 4a, No-show protection): fixed amount wins,
+// else pct of the service price; 0 when the service has no deposit.
+// (The helper lives here — booking domain — not in the EMR feature, so the
+// top-level booking module does not import a feature module.)
+export function depositDue(
+  service: { depositRequired: boolean; depositAmountSar?: number | null; depositPct?: number | null },
+  priceSar: number,
+): number {
+  if (!service.depositRequired) return 0;
+  if (service.depositAmountSar !== undefined && service.depositAmountSar !== null) {
+    if (service.depositAmountSar < 0) throw new BadRequestException('deposit amount must be >= 0');
+    return service.depositAmountSar;
+  }
+  if (service.depositPct !== undefined && service.depositPct !== null) {
+    if (service.depositPct < 0 || service.depositPct > 100) throw new BadRequestException('deposit percent must be 0-100');
+    return Math.round((priceSar * service.depositPct) / 100);
+  }
+  return 0;
+}
+
+// Recurring series dates: WEEKLY +7d, TWICE_WEEKLY +3/+4d alternating
+// (e.g. Sun/Wed), MONTHLY +1 month. Pure date math, unit-tested.
+export type SeriesFrequencyLike = 'WEEKLY' | 'TWICE_WEEKLY' | 'MONTHLY';
+export function seriesDates(startDate: Date, frequency: SeriesFrequencyLike, occurrences: number): Date[] {
+  const out: Date[] = [];
+  let cur = new Date(startDate);
+  for (let i = 0; i < occurrences; i++) {
+    out.push(new Date(cur));
+    if (frequency === 'WEEKLY') cur = new Date(cur.getTime() + 7 * 86400000);
+    else if (frequency === 'MONTHLY') { const d = new Date(cur); d.setMonth(d.getMonth() + 1); cur = d; }
+    else cur = new Date(cur.getTime() + (i % 2 === 0 ? 3 : 4) * 86400000);
+  }
+  return out;
+}
+
 const ACTIVE = ACTIVE_STATUSES;
 
 @Injectable()
@@ -52,12 +87,13 @@ export class BookingService {
     return appt;
   }
 
-  list(tenantId: string, branchId?: string, doctorId?: string) {
-    return this.prisma.appointment.findMany({
+  async list(tenantId: string, branchId?: string, doctorId?: string) {
+    const rows = await this.prisma.appointment.findMany({
       where: { ...tenantScope(tenantId, branchId), ...(doctorId ? { doctorId } : {}) },
       include: { doctor: true, service: true, patient: true },
       orderBy: { startsAt: 'asc' },
     });
+    return rows.map((a) => ({ ...a, depositDueSar: depositDue(a.service, a.service.priceSar) }));
   }
 
   async availability(tenantId: string, doctorId: string, date: string, durationMin: number) {
@@ -90,7 +126,7 @@ export class BookingService {
       data: { tenantId, branchId: input.branchId, doctorId: input.doctorId, serviceId: input.serviceId, patientId: input.patientId, startsAt: start, endsAt: end, sourceChannel: (input.sourceChannel as never) ?? 'WEBSITE' },
     });
     await this.history(tenantId, appt.id, null, 'PENDING', 'system', 'created');
-    return appt;
+    return { ...appt, depositDueSar: depositDue(service, service.priceSar) };
   }
 
   private history(tenantId: string, appointmentId: string, fromStatus: string | null, toStatus: string, actor: string, reason?: string) {
@@ -147,5 +183,73 @@ export class BookingService {
 
   joinWaitlist(tenantId: string, input: { branchId: string; patientId: string; doctorId?: string; serviceId?: string; preferredDate?: string }) {
     return this.prisma.waitlistEntry.create({ data: { tenantId, branchId: input.branchId, patientId: input.patientId, doctorId: input.doctorId, serviceId: input.serviceId, preferredDate: input.preferredDate ? new Date(input.preferredDate) : null } });
+  }
+
+  // ---- Slice 4a: services (deposit rules) + recurring series ----
+  listServices(tenantId: string, branchId?: string) {
+    return this.prisma.service.findMany({ where: { ...tenantScope(tenantId, branchId) }, orderBy: { name: 'asc' } });
+  }
+
+  async updateServiceDeposit(tenantId: string, serviceId: string, input: { depositRequired: boolean; depositAmountSar?: number | null; depositPct?: number | null; cancellationPolicy?: string | null }, role: string) {
+    if (!['OWNER', 'ADMIN', 'MANAGER'].includes(role)) throw new ForbiddenException('only owner/admin/manager can set deposit rules');
+    const service = await this.prisma.service.findFirst({ where: { id: serviceId, tenantId } });
+    if (!service) throw new NotFoundException('service not found in this tenant');
+    // Validate through the same helper the booking response uses.
+    depositDue({ depositRequired: input.depositRequired, depositAmountSar: input.depositAmountSar, depositPct: input.depositPct }, service.priceSar);
+    return this.prisma.service.update({
+      where: { id: serviceId },
+      data: { depositRequired: input.depositRequired, depositAmountSar: input.depositAmountSar ?? null, depositPct: input.depositPct ?? null, cancellationPolicy: input.cancellationPolicy ?? null },
+    });
+  }
+
+  async createSeries(tenantId: string, input: { branchId: string; patientId: string; doctorId: string; serviceId: string; frequency: SeriesFrequencyLike; occurrences: number; startDate: string }, actor: string) {
+    if (input.occurrences < 1 || input.occurrences > 52) throw new BadRequestException('occurrences must be 1-52');
+    const service = await this.prisma.service.findFirst({ where: { id: input.serviceId, tenantId } });
+    if (!service) throw new NotFoundException('service not found in this tenant');
+    const doctor = await this.prisma.doctor.findFirst({ where: { id: input.doctorId, tenantId, branchId: input.branchId } });
+    if (!doctor) throw new NotFoundException('doctor not found in this tenant/branch');
+    const patient = await this.prisma.patient.findFirst({ where: { id: input.patientId, tenantId } });
+    if (!patient) throw new NotFoundException('patient not found in this tenant');
+    const dates = seriesDates(new Date(input.startDate), input.frequency, input.occurrences);
+    const busy = await this.prisma.appointment.findMany({ where: { tenantId, doctorId: input.doctorId, status: { in: [...ACTIVE] } } });
+    const slots = dates.map((start) => ({ start, end: new Date(start.getTime() + service.durationMin * 60000) }));
+    for (const slot of slots) {
+      if (hasConflict(busy, slot.start, slot.end)) {
+        throw new ConflictException(`doctor is already booked at ${slot.start.toISOString()} — series not created`);
+      }
+    }
+    // All occurrences are free: create the series + N appointments atomically.
+    const created = await this.prisma.$transaction(async (tx) => {
+      const series = await tx.appointmentSeries.create({
+        data: { tenantId, branchId: input.branchId, patientId: input.patientId, doctorId: input.doctorId, serviceId: input.serviceId, frequency: input.frequency as never, occurrences: input.occurrences, startDate: dates[0] },
+      });
+      const appointments = [];
+      for (let i = 0; i < slots.length; i++) {
+        const appt = await tx.appointment.create({
+          data: { tenantId, branchId: input.branchId, doctorId: input.doctorId, serviceId: input.serviceId, patientId: input.patientId, startsAt: slots[i].start, endsAt: slots[i].end, sourceChannel: 'WEBSITE', seriesId: series.id, seriesOccurrence: i + 1 },
+        });
+        await tx.appointmentHistory.create({ data: { tenantId, appointmentId: appt.id, fromStatus: null, toStatus: 'PENDING', actor, reason: `series ${series.id} occurrence ${i + 1}` } });
+        appointments.push(appt);
+      }
+      return { ...series, appointments };
+    });
+    return created;
+  }
+
+  async getSeries(tenantId: string, id: string) {
+    const series = await this.prisma.appointmentSeries.findFirst({ where: { id, tenantId }, include: { appointments: { orderBy: { startsAt: 'asc' } } } });
+    if (!series) throw new NotFoundException('series not found in this tenant');
+    return series;
+  }
+
+  async cancelSeries(tenantId: string, id: string, actor: string) {
+    const series = await this.getSeries(tenantId, id);
+    // Cancel only remaining live occurrences; past ones stay as they are.
+    for (const appt of series.appointments) {
+      if (['PENDING', 'DOCTOR_ACCEPTED'].includes(appt.status as string)) {
+        await this.transition(tenantId, appt.id, 'CANCELLED' as never, actor, `series ${id} cancelled`);
+      }
+    }
+    return this.prisma.appointmentSeries.update({ where: { id }, data: { status: 'CANCELLED' } });
   }
 }
