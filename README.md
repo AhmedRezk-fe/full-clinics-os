@@ -4,15 +4,16 @@
 
 **Hero:** "مفيش مريض يضيع من عيادتك تاني"
 
-## Stack
+## Stack (locked)
 - **Frontend:** Next.js 15 + TypeScript strict + Tailwind CSS + shadcn/ui — TanStack Query (server state) + Zustand (client state) + React Hook Form + Zod
-- **Backend:** Python FastAPI + SQLModel + Alembic + Pydantic v2 + PostgreSQL + Redis + ARQ
-- **AI:** AI Receptionist (Text / Voice / Hybrid) — Saudi Najdi/Hejazi, Egyptian, Emirati + English
+- **Backend:** **NestJS (TypeScript, Node.js)** + PostgreSQL + Prisma + Redis + BullMQ + WebSocket
+- **AI:** **Python FastAPI service (separate, internal API only)** — OpenAI GPT-4o/5 + RAG + Whisper + TTS
 
 ## Structure
 - `frontend/` — Dashboard (`app.clade.sa`) + Marketing site (`clade.sa`) + Clinic website + Patient PWA
-- `backend/` — FastAPI — multi-tenant, branch-isolated, backend-first
-- `docs/` — Full plan, Auth spec, Frontend stack, GitHub PR workflow
+- `backend/` — NestJS API — multi-tenant, branch-isolated, backend-first
+- `ai-service/` — Python FastAPI — called by the backend only, never by the frontend
+- `docs/` — Full plan, Auth spec, Frontend stack, Backend decision, GitHub PR workflow
 
 ## Workflow — Pull Requests only
 - `main` is protected — never push directly to it.
@@ -23,3 +24,4 @@
 - Full plan: `docs/CLADE-Full-Plan-2026.md`
 - Auth: `docs/CLADE-Auth-Spec.md`
 - Frontend stack / state / security / testing: `docs/CLADE-Frontend-Stack-State-Security-Testing.md`
+- Backend decision (NestJS vs FastAPI): `docs/CLADE-Backend-Decision-NestJS-vs-FastAPI.md`
