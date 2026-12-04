@@ -69,6 +69,9 @@ model Tenant {
   attachments Attachment[]
   emrAudits EmrAudit[]
   series    AppointmentSeries[]
+  specialtyTemplates SpecialtyTemplate[]
+  treatmentPlans TreatmentPlan[]
+  growthRecords GrowthRecord[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -99,6 +102,8 @@ model Branch {
   attachments Attachment[]
   emrAudits EmrAudit[]
   series    AppointmentSeries[]
+  treatmentPlans TreatmentPlan[]
+  growthRecords GrowthRecord[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([tenantId])
@@ -256,6 +261,7 @@ model Doctor {
   visits       Visit[]
   prescriptions Prescription[]
   series       AppointmentSeries[]
+  treatmentPlans TreatmentPlan[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   @@index([tenantId, branchId])
@@ -325,6 +331,8 @@ model Patient {
   attachments  Attachment[]
   emrAudits    EmrAudit[]
   series       AppointmentSeries[]
+  treatmentPlans TreatmentPlan[]
+  growthRecords GrowthRecord[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   @@unique([tenantId, phone])
@@ -354,8 +362,17 @@ model Appointment {
   refundPolicy  String?
   notes         String?
   // Recurring series (Slice 4a): which series this occurrence belongs to.
-  // Telehealth fields (kind/meetingLink/consent) land in Slice 4b.
   seriesId      String?
+  // Telehealth (Slice 4b): video consultation. Video is mandatory in Saudi
+  // telehealth rules — never audio-only. meetingLink is provider-agnostic
+  // (the link is stored only; CLADE runs no video provider, files no STN
+  // declaration — the clinic's licence + STN declaration are the clinic's
+  // responsibility, and the UI must say so).
+  kind          AppointmentKind @default(IN_PERSON)
+  meetingLink   String?
+  // Informed consent recorded BEFORE the virtual encounter (timestamp only;
+  // the consent text itself is a frontend i18n string).
+  telehealthConsentAt DateTime?
   series        AppointmentSeries? @relation(fields: [seriesId], references: [id])
   seriesOccurrence Int?
   history       AppointmentHistory[]
@@ -828,6 +845,12 @@ model Visit {
   vitals       Json?
   // Diagnoses: [{ icd10, label }]. Medications at visit: [{ name, dose, frequency }].
   diagnoses    Json?       @default("[]")
+  // Specialty template used for this visit (4b) — a PLAIN id, not an FK:
+  // built-in templates are code constants (builtin:...), not DB rows, so
+  // no FK can point at them. Resolved by id at read time (built-in
+  // constant or tenant custom row). templateData holds the structured
+  // data (tooth chart, body diagram, physio plan, growth...).
+  templateId   String?
   visitMedications Json?   @default("[]")
   // Per-specialty structured data (tooth chart, body diagram...) — the
   // template relation itself lands in Slice 4b with SpecialtyTemplate.
@@ -967,4 +990,98 @@ model AppointmentSeries {
   appointments Appointment[]
   createdAt   DateTime        @default(now())
   @@index([tenantId, patientId])
+}
+
+// ---- Slice 4b: Specialty Templates + Telehealth ----
+// Telehealth (Saudi rules, §1b of the Slice 4 plan): video is mandatory,
+// never audio-only; SCFHS-registered HCPs only; facility declares its
+// telehealth activities to the STN before starting; informed consent
+// recorded BEFORE every virtual encounter + a structured note after.
+// What CLADE builds: appointment kind TELEHEALTH + provider-agnostic
+// meeting-link field (link stored only) + consent timestamp + post-visit
+// note. What CLADE does NOT build: no video provider, no fake integration,
+// no STN filing — licence + STN declaration are the clinic's job, and the
+// UI must say so.
+enum AppointmentKind {
+  IN_PERSON
+  TELEHEALTH
+}
+
+enum TemplateSpecialty {
+  DENTAL
+  DERMATOLOGY
+  PHYSIOTHERAPY
+  PEDIATRICS
+  GENERAL
+}
+
+enum PlanStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+// Specialty template — a form definition for one specialty. Built-in
+// defaults live as code constants in the service (DENTAL_TOOTH_CHART,
+// DERMA_BODY_DIAGRAM, PHYSIO_PLAN, PEDS_GROWTH, GENERAL_CHRONIC);
+// tenant rows here are custom templates the clinic defines.
+model SpecialtyTemplate {
+  id        String            @id @default(cuid())
+  tenantId  String
+  tenant    Tenant            @relation(fields: [tenantId], references: [id])
+  name      String
+  specialty TemplateSpecialty
+  // Field definitions JSON: [{ key, label, type, options?, required? }]
+  schema    Json
+  active    Boolean           @default(true)
+  createdAt DateTime          @default(now())
+  @@index([tenantId, specialty])
+}
+
+// Multi-visit treatment plan (physio / dental). sessionsDone is
+// incremented manually (progress endpoint); status flips to COMPLETED
+// when sessionsDone reaches sessionsPlanned.
+model TreatmentPlan {
+  id             String     @id @default(cuid())
+  tenantId       String
+  tenant         Tenant     @relation(fields: [tenantId], references: [id])
+  branchId       String
+  branch         Branch     @relation(fields: [branchId], references: [id])
+  patientId      String
+  patient        Patient    @relation(fields: [patientId], references: [id])
+  doctorId       String
+  doctor         Doctor     @relation(fields: [doctorId], references: [id])
+  specialty      TemplateSpecialty
+  diagnosis      String?
+  goals          Json?      @default("[]")
+  sessionsPlanned Int       @default(0)
+  sessionsDone   Int        @default(0)
+  startDate      DateTime?
+  endDate        DateTime?
+  reevaluateAt   DateTime?
+  status         PlanStatus @default(ACTIVE)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  @@index([tenantId, patientId])
+}
+
+// Pediatrics: growth + vaccinations (weight at every visit — dosing).
+model GrowthRecord {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  branchId    String
+  branch      Branch   @relation(fields: [branchId], references: [id])
+  patientId   String
+  patient     Patient  @relation(fields: [patientId], references: [id])
+  date        DateTime @default(now())
+  weightKg    Float?
+  heightCm    Float?
+  headCircCm  Float?
+  vaccine     String?
+  vaccineDate DateTime?
+  note        String?
+  recordedBy  String
+  createdAt   DateTime @default(now())
+  @@index([tenantId, patientId, date])
 }

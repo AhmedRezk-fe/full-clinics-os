@@ -7,6 +7,8 @@ const createDto = z.object({
   branchId: z.string(), doctorId: z.string(), serviceId: z.string(),
   patientId: z.string(), startsAt: z.string().datetime(),
   sourceChannel: z.enum(['WHATSAPP', 'WEBSITE', 'INSTAGRAM', 'MESSENGER', 'TELEGRAM']).optional(),
+  kind: z.enum(['IN_PERSON', 'TELEHEALTH']).optional(),
+  meetingLink: z.string().url().max(500).optional(),
 });
 const reasonDto = z.object({ reason: z.string().max(300) });
 const rescheduleDto = z.object({ startsAt: z.string().datetime(), reason: z.string().max(300) });
@@ -32,6 +34,10 @@ export class BookingController {
   @Post(':id/cancel') cancel(@Req() req: any, @Param('id') id: string, @Body() b: unknown) { const d = cancelDto.parse(b); return this.bookings.cancel(id, req.tenantId, this.actor(req), d.cancelledBy, d.reason); }
   @Post(':id/reschedule') reschedule(@Req() req: any, @Param('id') id: string, @Body() b: unknown) { const d = rescheduleDto.parse(b); return this.bookings.reschedule(id, req.tenantId, this.actor(req), d.startsAt, d.reason); }
   @Post(':id/check-in') checkIn(@Req() req: any, @Param('id') id: string) { return this.bookings.checkIn(id, req.tenantId, this.actor(req)); }
+  // Slice 4b: record telehealth informed consent (before check-in).
+  @Patch(':id/telehealth-consent') telehealthConsent(@Req() req: any, @Param('id') id: string) {
+    return this.bookings.setTelehealthConsent(req.tenantId, id, this.actor(req));
+  }
   @Post(':id/complete') complete(@Req() req: any, @Param('id') id: string) { return this.bookings.complete(id, req.tenantId, this.actor(req)); }
   @Post(':id/no-show') noShow(@Req() req: any, @Param('id') id: string) { return this.bookings.noShow(id, req.tenantId, this.actor(req)); }
   // ---- Slice 4a: per-service deposits + recurring series ----

@@ -12,7 +12,7 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
 // Back-compat alias used by the legacy api object below.
 const req = apiRequest;
 
-export interface Appointment { id: string; startsAt: string; endsAt: string; status: string; sourceChannel: string; depositDueSar?: number; doctor: { name: string; specialty: string }; service: { name: string; priceSar: number; depositRequired?: boolean; depositAmountSar?: number | null; depositPct?: number | null }; patient: { name: string; phone: string } }
+export interface Appointment { id: string; startsAt: string; endsAt: string; status: string; sourceChannel: string; kind?: string; meetingLink?: string | null; telehealthConsentAt?: string | null; depositDueSar?: number; doctor: { name: string; specialty: string }; service: { name: string; priceSar: number; depositRequired?: boolean; depositAmountSar?: number | null; depositPct?: number | null }; patient: { name: string; phone: string } }
 export interface Conversation { id: string; channel: string; aiMode: string; status: string; patient?: { name: string; phone: string } | null }
 export interface ChatMessage { id: string; sender: string; senderName?: string; body: string; cardType?: string | null; cardData?: unknown; createdAt: string }
 export interface InvoiceLine { description: string; quantity: number; unitPriceSar: number; amountSar: number }
@@ -29,6 +29,7 @@ export const api = {
   availability: (doctorId: string, date: string, durationMin: number) => req<{ date: string; slots: string[] }>(`/bookings/availability?doctorId=${doctorId}&date=${date}&durationMin=${durationMin}`),
   createBooking: (body: unknown) => req<Appointment>('/bookings', { method: 'POST', body: JSON.stringify(body) }),
   bookingAction: (id: string, action: string, body: unknown = {}) => req<Appointment>(`/bookings/${id}/${action}`, { method: 'POST', body: JSON.stringify(body) }),
+  telehealthConsent: (id: string) => req<Appointment>(`/bookings/${id}/telehealth-consent`, { method: 'PATCH', body: JSON.stringify({}) }),
   conversations: () => req<Conversation[]>('/inbox/conversations'),
   messages: (id: string) => req<ChatMessage[]>(`/inbox/conversations/${id}/messages`),
   sendMessage: (id: string, body: unknown) => req<ChatMessage>(`/inbox/conversations/${id}/messages`, { method: 'POST', body: JSON.stringify(body) }),

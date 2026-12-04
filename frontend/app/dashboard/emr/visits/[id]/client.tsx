@@ -1,13 +1,18 @@
 'use client';
 // Dashboard EMR — visit detail (client): edit the SOAP draft, then sign.
 // A signed visit is locked (Backend returns 422 on edit).
+import { useState } from 'react';
 import { t } from '@/lib/i18n';
-import { VisitForm, useVisit, useUpdateVisit, useSignVisit, type VisitFormValues } from '@/features/emr';
+import { VisitForm, ToothChart, BodyDiagram, useVisit, useUpdateVisit, useSignVisit, useTemplates, type VisitFormValues, type BodyDiagramValue } from '@/features/emr';
 
 export function VisitClient({ visitId }: { visitId: string }) {
   const { data: visit, isLoading } = useVisit(visitId);
   const updateVisit = useUpdateVisit();
   const signVisit = useSignVisit();
+  const { data: templates = [] } = useTemplates();
+  const [templateId, setTemplateId] = useState('');
+  const [toothData, setToothData] = useState<Record<string, string>>({});
+  const [bodyData, setBodyData] = useState<BodyDiagramValue>({});
   if (isLoading) return <p className="p-4">{t('common.loading')}</p>;
   if (!visit) return <p className="p-4">{t('emr.empty')}</p>;
   const defaults: VisitFormValues = {
@@ -21,7 +26,19 @@ export function VisitClient({ visitId }: { visitId: string }) {
       <h1 className="text-xl font-bold">{t('emr.title')} — {visit.status === 'SIGNED' ? t('emr.signed') : t('emr.draft')}</h1>
       {visit.status === 'DRAFT' ? (
         <>
-          <VisitForm defaults={defaults} onSubmit={(v) => updateVisit.mutate({ visitId, body: v })} />
+          <label className="block text-sm">{t('emr.template')}
+            <select className="ml-2 rounded border p-2" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+              <option value="">—</option>
+              {templates.map((tpl) => <option key={tpl.id} value={tpl.id}>{tpl.name}</option>)}
+            </select>
+          </label>
+          {templateId === 'builtin:dental-tooth-chart' && (
+            <div className="rounded border p-4"><ToothChart value={toothData} onChange={setToothData} /></div>
+          )}
+          {templateId === 'builtin:derma-body-diagram' && (
+            <div className="rounded border p-4"><BodyDiagram value={bodyData} onChange={setBodyData} /></div>
+          )}
+          <VisitForm defaults={defaults} onSubmit={(v) => updateVisit.mutate({ visitId, body: { ...v, templateId: templateId || undefined, templateData: templateId === 'builtin:dental-tooth-chart' ? toothData : templateId === 'builtin:derma-body-diagram' ? bodyData : undefined } })} />
           <button onClick={() => signVisit.mutate(visitId)} className="w-fit rounded bg-primary px-4 py-2 text-primary-foreground">{t('emr.sign')}</button>
         </>
       ) : (
