@@ -118,6 +118,8 @@ describe('Architecture check (feature-based, docs/CLADE-Feature-Based-Architectu
     // Slice 3 introduced features must exist (website + finance).
     expect(backendFeatures).toContain('website');
     expect(backendFeatures).toContain('finance');
+    // Slice 4a introduced the EMR feature.
+    expect(backendFeatures).toContain('emr');
     expect(problems).toEqual([]);
   });
 
@@ -143,6 +145,7 @@ describe('Architecture check (feature-based, docs/CLADE-Feature-Based-Architectu
       ...frontendFeatures.map((f) => path.join(ROOT, 'frontend', 'features', f, 'components')),
       path.join(ROOT, 'frontend', 'app', 'clinic'),
       path.join(ROOT, 'frontend', 'app', 'dashboard', 'finance'),
+      path.join(ROOT, 'frontend', 'app', 'dashboard', 'emr'),
       path.join(ROOT, 'frontend', 'app', 'dashboard', 'settings'),
       path.join(ROOT, 'frontend', 'app', 'api', 'manifest'),
     ];

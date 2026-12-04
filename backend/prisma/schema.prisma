@@ -62,6 +62,13 @@ model Tenant {
   incomeEntries IncomeEntry[]
   expenses  Expense[]
   commissions DoctorCommission[]
+  visits    Visit[]
+  allergies Allergy[]
+  medications PatientMedication[]
+  prescriptions Prescription[]
+  attachments Attachment[]
+  emrAudits EmrAudit[]
+  series    AppointmentSeries[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -85,6 +92,13 @@ model Branch {
   incomeEntries IncomeEntry[]
   expenses  Expense[]
   commissions DoctorCommission[]
+  visits    Visit[]
+  allergies Allergy[]
+  medications PatientMedication[]
+  prescriptions Prescription[]
+  attachments Attachment[]
+  emrAudits EmrAudit[]
+  series    AppointmentSeries[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([tenantId])
@@ -239,6 +253,9 @@ model Doctor {
   appointments Appointment[]
   waitlist     WaitlistEntry[]
   commissions  DoctorCommission[]
+  visits       Visit[]
+  prescriptions Prescription[]
+  series       AppointmentSeries[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   @@index([tenantId, branchId])
@@ -256,8 +273,16 @@ model Service {
   durationMin  Int           @default(30)
   priceSar     Int           @default(0)
   active       Boolean       @default(true)
+  // Per-service deposit (No-show protection): when depositRequired, the
+  // booking response carries depositDueSar (fixed amount wins, else pct
+  // of priceSar). cancellationPolicy is the text shown at booking time.
+  depositRequired Boolean @default(false)
+  depositAmountSar Int?
+  depositPct      Int?
+  cancellationPolicy String?
   appointments Appointment[]
   waitlist     WaitlistEntry[]
+  series       AppointmentSeries[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   @@index([tenantId, branchId])
@@ -273,6 +298,15 @@ model Patient {
   phone        String
   locale       String        @default("ar-SA")
   city         String?
+  // Medical record number (unique per tenant when set; NULLs are allowed
+  // many times by Postgres unique indexes) + national ID / iqama + DOB.
+  mrn          String?
+  nationalId   String?
+  dateOfBirth  DateTime?
+  // Family accounts: a child/spouse links to the family head's patient row.
+  familyHeadId String?
+  familyHead   Patient?  @relation("Family", fields: [familyHeadId], references: [id])
+  familyMembers Patient[] @relation("Family")
   // Marketing consent: campaigns ONLY go to patients with consent=true.
   // Opt-out is recorded with a timestamp; consent=false + optOutAt set
   // means never message them again for marketing.
@@ -284,9 +318,17 @@ model Patient {
   waitlist     WaitlistEntry[]
   invoices     Invoice[]
   campaignEvents CampaignEvent[]
+  visits       Visit[]
+  allergies    Allergy[]
+  medications  PatientMedication[]
+  prescriptions Prescription[]
+  attachments  Attachment[]
+  emrAudits    EmrAudit[]
+  series       AppointmentSeries[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   @@unique([tenantId, phone])
+  @@unique([tenantId, mrn])
   @@index([tenantId, branchId])
   @@index([tenantId, marketingConsent])
 }
@@ -311,9 +353,15 @@ model Appointment {
   cancelReason  String?
   refundPolicy  String?
   notes         String?
+  // Recurring series (Slice 4a): which series this occurrence belongs to.
+  // Telehealth fields (kind/meetingLink/consent) land in Slice 4b.
+  seriesId      String?
+  series        AppointmentSeries? @relation(fields: [seriesId], references: [id])
+  seriesOccurrence Int?
   history       AppointmentHistory[]
   invoices      Invoice[]
   reminders     AppointmentReminder[]
+  visits        Visit[]
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
   @@index([tenantId, branchId])
@@ -708,4 +756,215 @@ model DoctorCommission {
   updatedAt     DateTime         @updatedAt
   @@index([tenantId, doctorId])
   @@index([tenantId, branchId])
+}
+
+// ---- Slice 4a: EMR core (Clinical Depth) ----
+// Research: Saudi EMR needs per specialty (Mindcat/EKAO model: allergies +
+// problems + medications + prescriptions on the first screen of the patient
+// file; structured SOAP visit + vitals in metric units with out-of-range
+// flags; X-ray images on the record; Complete & Sign audit trail).
+// Telehealth + specialty templates land in Slice 4b; this slice is the
+// clinical core: visits, allergies, medications, prescriptions, attachments,
+// audit, recurring series, per-service deposits, Doctor Day View.
+
+enum VisitStatus {
+  DRAFT
+  SIGNED
+}
+
+enum AllergySeverity {
+  MILD
+  MODERATE
+  SEVERE
+}
+
+enum AttachmentKind {
+  LAB_RESULT
+  RADIOLOGY
+  PHOTO_BEFORE
+  PHOTO_AFTER
+  DOCUMENT
+}
+
+enum PrescriptionStatus {
+  ISSUED
+  DISPENSED
+  CANCELLED
+}
+
+enum SeriesFrequency {
+  WEEKLY
+  TWICE_WEEKLY
+  MONTHLY
+}
+
+enum SeriesStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+// Visit / Encounter — one per consultation. SIGNED locks the note
+// (Complete & Sign audit trail); edits after signing are rejected (422).
+model Visit {
+  id           String      @id @default(cuid())
+  tenantId     String
+  tenant       Tenant      @relation(fields: [tenantId], references: [id])
+  branchId     String
+  branch       Branch      @relation(fields: [branchId], references: [id])
+  patientId    String
+  patient      Patient     @relation(fields: [patientId], references: [id])
+  doctorId     String
+  doctor       Doctor      @relation(fields: [doctorId], references: [id])
+  appointmentId String?
+  appointment  Appointment? @relation(fields: [appointmentId], references: [id])
+  status       VisitStatus @default(DRAFT)
+  subjective   String?
+  objective    String?
+  assessment   String?
+  plan         String?
+  // Vitals (metric): { bpSys, bpDia, hr, tempC, spo2, weightKg, heightCm }.
+  // BMI is computed in the service, never stored.
+  vitals       Json?
+  // Diagnoses: [{ icd10, label }]. Medications at visit: [{ name, dose, frequency }].
+  diagnoses    Json?       @default("[]")
+  visitMedications Json?   @default("[]")
+  // Per-specialty structured data (tooth chart, body diagram...) — the
+  // template relation itself lands in Slice 4b with SpecialtyTemplate.
+  templateData Json?
+  signedBy     String?
+  signedAt     DateTime?
+  attachments  Attachment[]
+  prescriptions Prescription[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  @@index([tenantId, patientId])
+  @@index([tenantId, doctorId])
+}
+
+model Allergy {
+  id         String          @id @default(cuid())
+  tenantId   String
+  tenant     Tenant          @relation(fields: [tenantId], references: [id])
+  branchId   String
+  branch     Branch          @relation(fields: [branchId], references: [id])
+  patientId  String
+  patient    Patient         @relation(fields: [patientId], references: [id])
+  allergen   String
+  severity   AllergySeverity @default(MODERATE)
+  reaction   String?
+  note       String?
+  recordedBy String
+  createdAt  DateTime        @default(now())
+  @@unique([tenantId, patientId, allergen])
+  @@index([tenantId, patientId])
+}
+
+// Current medications on the patient file (not per-visit).
+model PatientMedication {
+  id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+  branchId   String
+  branch     Branch   @relation(fields: [branchId], references: [id])
+  patientId  String
+  patient    Patient  @relation(fields: [patientId], references: [id])
+  name       String
+  dose       String?
+  frequency  String?
+  startDate  DateTime?
+  endDate    DateTime?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  @@index([tenantId, patientId, active])
+}
+
+// Structured e-prescription. Wasfaty-ready fields (ingredient/generic,
+// route, dose, frequency) — NO live Wasfaty integration exists (Wasfaty is
+// an MOH/NUPCO service for government PHCCs/hospitals; no public API), so
+// the fields are structured so it can connect if/when access is provided.
+model Prescription {
+  id          String             @id @default(cuid())
+  tenantId    String
+  tenant      Tenant             @relation(fields: [tenantId], references: [id])
+  branchId    String
+  branch      Branch             @relation(fields: [branchId], references: [id])
+  patientId   String
+  patient     Patient            @relation(fields: [patientId], references: [id])
+  doctorId    String
+  doctor      Doctor             @relation(fields: [doctorId], references: [id])
+  visitId     String?
+  visit       Visit?             @relation(fields: [visitId], references: [id])
+  // Items: [{ generic, ingredient, route, dose, frequency, durationDays, quantity, instructions }]
+  items       Json
+  status      PrescriptionStatus @default(ISSUED)
+  // True only when every item has generic+route+dose+frequency.
+  wasfatyReady Boolean           @default(false)
+  // Patient code (e.g. RX-XXXXXX) shown/printed for the pharmacy.
+  code        String
+  issuedAt    DateTime           @default(now())
+  @@index([tenantId, patientId])
+  @@index([tenantId, code])
+}
+
+// File POINTER only — the file itself is stored outside the DB, never content.
+model Attachment {
+  id          String         @id @default(cuid())
+  tenantId    String
+  tenant       Tenant        @relation(fields: [tenantId], references: [id])
+  branchId    String
+  branch      Branch         @relation(fields: [branchId], references: [id])
+  patientId   String
+  patient     Patient        @relation(fields: [patientId], references: [id])
+  visitId     String?
+  visit       Visit?         @relation(fields: [visitId], references: [id])
+  kind        AttachmentKind
+  fileRef     String
+  fileName    String?
+  mimeType    String?
+  note        String?
+  uploadedBy  String
+  createdAt   DateTime       @default(now())
+  @@index([tenantId, patientId])
+  @@index([tenantId, visitId])
+}
+
+// EMR audit: every open/create/edit/sign/export of a patient file.
+model EmrAudit {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  branchId  String
+  branch    Branch   @relation(fields: [branchId], references: [id])
+  patientId String?
+  patient   Patient? @relation(fields: [patientId], references: [id])
+  actor     String
+  action    String   // OPEN | CREATE | EDIT | SIGN | EXPORT
+  entity    String   // visit | prescription | allergy | attachment | file
+  entityId  String?
+  createdAt DateTime @default(now())
+  @@index([tenantId, patientId])
+  @@index([tenantId, createdAt])
+}
+
+// Recurring series (physio / ortho). Occurrences are real appointments.
+model AppointmentSeries {
+  id          String          @id @default(cuid())
+  tenantId    String
+  tenant      Tenant          @relation(fields: [tenantId], references: [id])
+  branchId    String
+  branch      Branch          @relation(fields: [branchId], references: [id])
+  patientId   String
+  patient     Patient         @relation(fields: [patientId], references: [id])
+  doctorId    String
+  doctor      Doctor          @relation(fields: [doctorId], references: [id])
+  serviceId   String
+  service     Service         @relation(fields: [serviceId], references: [id])
+  frequency   SeriesFrequency
+  occurrences Int
+  startDate   DateTime
+  status      SeriesStatus    @default(ACTIVE)
+  appointments Appointment[]
+  createdAt   DateTime        @default(now())
+  @@index([tenantId, patientId])
 }

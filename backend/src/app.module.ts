@@ -12,6 +12,7 @@ import { AiModule } from './ai/ai.module';
 // backend/src/features/<feature>/ (module/controller/service/repository/dto).
 import { WebsiteModule } from './features/website/website.module';
 import { FinanceModule } from './features/finance/finance.module';
+import { EmrModule } from './features/emr/emr.module';
 
-@Module({ imports: [PrismaModule, AuthModule, TenantsModule, BookingModule, InboxModule, BillingModule, CampaignsModule, RemindersModule, AiModule, WebsiteModule, FinanceModule] })
+@Module({ imports: [PrismaModule, AuthModule, TenantsModule, BookingModule, InboxModule, BillingModule, CampaignsModule, RemindersModule, AiModule, WebsiteModule, FinanceModule, EmrModule] })
 export class AppModule {}

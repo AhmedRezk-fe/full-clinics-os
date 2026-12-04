@@ -4,12 +4,13 @@
 // (shared i18n setup) so t() stays the single lookup for every feature.
 import { websiteAr, websiteEn } from '@/features/website/i18n/website.i18n';
 import { financeAr, financeEn } from '@/features/finance/i18n/finance.i18n';
+import { emrAr, emrEn } from '@/features/emr/i18n/emr.i18n';
 
 export type Locale = 'ar-SA' | 'ar-SA-Hejazi' | 'ar-EG' | 'ar-AE' | 'ar' | 'en';
 export const ALL_LOCALES: Locale[] = ['ar-SA', 'ar-SA-Hejazi', 'ar-EG', 'ar-AE', 'ar', 'en'];
 
 const arBase = {
-  ...websiteAr, ...financeAr,
+  ...websiteAr, ...financeAr, ...emrAr,
   'app.name': 'كلايد — نظام العيادات', 'app.tagline': 'مفيش مريض يضيع من عيادتك تاني',
   'common.loading': 'جاري التحميل…', 'common.currency_sar': 'ر.س',
   'booking.reason_staff': 'قرار موظف الاستقبال',
@@ -37,7 +38,7 @@ const arBase = {
   'reminders.title': 'التذكيرات', 'reminders.schedule': 'جدولة التذكيرات',
 };
 const enBase = {
-  ...websiteEn, ...financeEn,
+  ...websiteEn, ...financeEn, ...emrEn,
   'app.name': 'CLADE — Clinics OS', 'app.tagline': 'No patient lost from your clinic again',
   'common.loading': 'Loading…', 'common.currency_sar': 'SAR',
   'booking.reason_staff': 'Reception staff decision',

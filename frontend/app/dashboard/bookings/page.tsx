@@ -39,7 +39,7 @@ export default function BookingsPage() {
       {isLoading ? <p>{t('common.loading')}</p> : todays.length === 0 ? <p>{t('booking.empty')}</p> : (
         <ul>{todays.map((b: Appointment) => (
           <li key={b.id}>
-            <strong>{b.patient.name}</strong> — {b.doctor.name} ({b.doctor.specialty}) — {b.service.name} — {b.service.priceSar} {t('common.currency_sar')} — {new Date(b.startsAt).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })} — {b.status} — {b.sourceChannel}
+            <strong>{b.patient.name}</strong> — {b.doctor.name} ({b.doctor.specialty}) — {b.service.name} — {b.service.priceSar} {t('common.currency_sar')}{b.depositDueSar ? ` — ${t('emr.deposit_due')}: ${b.depositDueSar} ${t('common.currency_sar')}` : ''} — {new Date(b.startsAt).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })} — {b.status} — {b.sourceChannel}
             {ACTIONS.map(({ action, label }) => (
               <button key={action} onClick={() => act.mutate({ id: b.id, action, body: action === 'reject' || action === 'cancel' ? { reason: t('booking.reason_staff'), ...(action === 'cancel' ? { cancelledBy: 'CLINIC' } : {}) } : {} })}>{t(label)}</button>
             ))}

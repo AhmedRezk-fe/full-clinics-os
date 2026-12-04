@@ -12,7 +12,7 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
 // Back-compat alias used by the legacy api object below.
 const req = apiRequest;
 
-export interface Appointment { id: string; startsAt: string; endsAt: string; status: string; sourceChannel: string; doctor: { name: string; specialty: string }; service: { name: string; priceSar: number }; patient: { name: string; phone: string } }
+export interface Appointment { id: string; startsAt: string; endsAt: string; status: string; sourceChannel: string; depositDueSar?: number; doctor: { name: string; specialty: string }; service: { name: string; priceSar: number; depositRequired?: boolean; depositAmountSar?: number | null; depositPct?: number | null }; patient: { name: string; phone: string } }
 export interface Conversation { id: string; channel: string; aiMode: string; status: string; patient?: { name: string; phone: string } | null }
 export interface ChatMessage { id: string; sender: string; senderName?: string; body: string; cardType?: string | null; cardData?: unknown; createdAt: string }
 export interface InvoiceLine { description: string; quantity: number; unitPriceSar: number; amountSar: number }
