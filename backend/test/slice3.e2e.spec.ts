@@ -67,10 +67,26 @@ function tomorrowAt(hour: string): string {
     // locally and in CI. (A `prisma migrate deploy` step in the CI backend
     // job is the cleaner long-term home for this — see the PR body — but
     // the suite must not depend on it.) Runs once, before the app boots.
+    // Sandbox note: the Prisma CLI's HTTP client ignores the proxy, so
+    // engine downloads fail here with TLS ECONNRESET — when pre-downloaded
+    // engines exist in ~/.cache/prisma-engines, point the CLI at them.
+    // In CI (direct network) the vars are absent and the CLI downloads.
     try {
+      const fs = require('fs');
+      const enginesDir = path.join(process.env.HOME ?? '', '.cache', 'prisma-engines');
+      const engineEnv: Record<string, string> = {};
+      const schemaEngine = path.join(enginesDir, 'schema-engine');
+      if (fs.existsSync(schemaEngine)) engineEnv.PRISMA_SCHEMA_ENGINE_BINARY = schemaEngine;
+      // The runtime wants the platform-named library file.
+      const queryLib = path.join(enginesDir, 'libquery_engine-debian-openssl-3.0.x.so.node');
+      const queryLibAlt = path.join(enginesDir, 'libquery-engine.so.node');
+      if (fs.existsSync(queryLib)) engineEnv.PRISMA_QUERY_ENGINE_LIBRARY = queryLib;
+      else if (fs.existsSync(queryLibAlt)) engineEnv.PRISMA_QUERY_ENGINE_LIBRARY = queryLibAlt;
+      const queryEngine = path.join(enginesDir, 'query-engine');
+      if (fs.existsSync(queryEngine)) engineEnv.PRISMA_QUERY_ENGINE_BINARY = queryEngine;
       execSync('npx prisma migrate deploy', {
         cwd: path.resolve(__dirname, '..'),
-        env: process.env,
+        env: { ...process.env, ...engineEnv },
         timeout: 180000,
         stdio: 'pipe',
       });
@@ -161,6 +177,9 @@ function tomorrowAt(hour: string): string {
   });
 
   afterAll(async () => {
+    // Guarded: if beforeAll failed (no DB / migrate failed), there is
+    // nothing to clean up and `app`/`prisma` may be undefined.
+    if (!app || !prisma) return;
     // Clean up every row this run created (reverse FK order).
     for (const tid of [tenantA?.id, tenantB?.id]) {
       if (!tid) continue;
@@ -173,6 +192,7 @@ function tomorrowAt(hour: string): string {
       await prisma.campaign.deleteMany({ where: { tenantId: tid } });
       await prisma.refund.deleteMany({ where: { tenantId: tid } });
       await prisma.payment.deleteMany({ where: { tenantId: tid } });
+      await prisma.invoiceLine.deleteMany({ where: { tenantId: tid } });
       await prisma.invoice.deleteMany({ where: { tenantId: tid } });
       await prisma.appointmentHistory.deleteMany({ where: { tenantId: tid } });
       await prisma.waitlistEntry.deleteMany({ where: { tenantId: tid } });
@@ -282,7 +302,7 @@ function tomorrowAt(hour: string): string {
   });
 
   // --- 5. Billing → finance recording: invoice + pay → auto income; expense; profit ---
-  it('finance flow: invoice 200 paid → auto income 200; expense 50 → profit 150 for the branch', async () => {
+  it('finance flow: invoice 230 paid (200 + 15% VAT) → auto income 230; expense 50 → profit 180 for the branch', async () => {
     const inv = await request(app.getHttpServer())
       .post('/api/v1/billing/invoices')
       .set('Authorization', `Bearer ${ownerToken}`)
@@ -295,10 +315,11 @@ function tomorrowAt(hour: string): string {
       })
       .expect(201);
     invoiceId = inv.body.id;
+    // Invoice total is 230 (200 + 15% VAT) — payments must sum exactly to it.
     await request(app.getHttpServer())
       .post(`/api/v1/billing/invoices/${invoiceId}/payments`)
       .set('Authorization', `Bearer ${ownerToken}`)
-      .send({ payments: [{ method: 'MADA', amountSar: 200 }] })
+      .send({ payments: [{ method: 'MADA', amountSar: 230 }] })
       .expect(201);
     const income = await request(app.getHttpServer())
       .get('/api/v1/finance/income')
@@ -306,7 +327,7 @@ function tomorrowAt(hour: string): string {
       .expect(200);
     const auto = income.body.find((r: any) => r.source === 'INVOICE');
     expect(auto).toBeDefined();
-    expect(auto.amountSar).toBe(200);
+    expect(auto.amountSar).toBe(230);
     expect(auto.branchId).toBe(branchA.id);
     await request(app.getHttpServer())
       .post('/api/v1/finance/expenses')
@@ -317,8 +338,8 @@ function tomorrowAt(hour: string): string {
       .get('/api/v1/finance/report')
       .set('Authorization', `Bearer ${ownerToken}`)
       .expect(200);
-    expect(report.body.perBranch[branchA.id]).toEqual({ incomeSar: 200, expenseSar: 50, profitSar: 150 });
-    expect(report.body.total).toEqual({ incomeSar: 200, expenseSar: 50, profitSar: 150 });
+    expect(report.body.perBranch[branchA.id]).toEqual({ incomeSar: 230, expenseSar: 50, profitSar: 180 });
+    expect(report.body.total).toEqual({ incomeSar: 230, expenseSar: 50, profitSar: 180 });
   });
 
   it('finance isolation: tenant B owner sees 404 on tenant A finance data', async () => {

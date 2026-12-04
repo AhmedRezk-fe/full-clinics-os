@@ -37,6 +37,21 @@ describe('resolveTenant', () => {
   });
 });
 
+describe('public single-item reads — missing row is a 404, never a 200 null', () => {
+  it('publicDoctor/publicService/publicBranch/publicPage throw when not found', async () => {
+    const repo = mockRepo();
+    repo.findDoctor.mockResolvedValue(null);
+    repo.findService.mockResolvedValue(null);
+    repo.findBranch.mockResolvedValue(null);
+    repo.findPublishedPage.mockResolvedValue(null);
+    const svc = new WebsiteService(repo);
+    await expect(svc.publicDoctor('t1', 'nope')).rejects.toThrow('doctor not found');
+    await expect(svc.publicService('t1', 'nope')).rejects.toThrow('service not found');
+    await expect(svc.publicBranch('t1', 'nope')).rejects.toThrow('branch not found');
+    await expect(svc.publicPage('t1', 'home')).rejects.toThrow('page not found');
+  });
+});
+
 describe('requestBooking (public, no auth)', () => {
   const input = { branchId: 'b1', doctorId: 'd1', serviceId: 's1', name: 'مريض', phone: '+966500000001', startsAt: '2026-12-10T10:00:00.000Z' };
   function baseRepo() {

@@ -42,29 +42,37 @@ export class WebsiteService {
     return this.repo.findDoctors(tenantId);
   }
 
-  publicDoctor(tenantId: string, id: string) {
-    return this.repo.findDoctor(tenantId, id);
+  async publicDoctor(tenantId: string, id: string) {
+    const row = await this.repo.findDoctor(tenantId, id);
+    if (!row) throw new NotFoundException('doctor not found in this clinic');
+    return row;
   }
 
   publicServices(tenantId: string) {
     return this.repo.findServices(tenantId);
   }
 
-  publicService(tenantId: string, id: string) {
-    return this.repo.findService(tenantId, id);
+  async publicService(tenantId: string, id: string) {
+    const row = await this.repo.findService(tenantId, id);
+    if (!row) throw new NotFoundException('service not found in this clinic');
+    return row;
   }
 
   publicBranches(tenantId: string) {
     return this.repo.findBranches(tenantId);
   }
 
-  publicBranch(tenantId: string, id: string) {
-    return this.repo.findBranch(tenantId, id);
+  async publicBranch(tenantId: string, id: string) {
+    const row = await this.repo.findBranch(tenantId, id);
+    if (!row) throw new NotFoundException('branch not found in this clinic');
+    return row;
   }
 
   /** Only published pages are public. Drafts never leak. */
-  publicPage(tenantId: string, slug: string) {
-    return this.repo.findPublishedPage(tenantId, slug);
+  async publicPage(tenantId: string, slug: string) {
+    const row = await this.repo.findPublishedPage(tenantId, slug);
+    if (!row) throw new NotFoundException('page not found');
+    return row;
   }
 
   listPages(tenantId: string) {
