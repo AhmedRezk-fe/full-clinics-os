@@ -1,11 +1,74 @@
 // API layer — TanStack Query calls this; pages never call fetch directly.
 // Feature folders (frontend/features/<feature>/api/) use the exported
 // apiRequest — the shared fetch wrapper — never their own fetch.
+//
+// Auth (polish slice — the 401 fix): the access token lives IN MEMORY only
+// (module variable, never localStorage — per the Auth spec). apiRequest
+// attaches `Authorization: Bearer <token>`; on 401 it tries ONE refresh
+// (HTTP-only cookie) and retries once, then clears the token and throws —
+// the dashboard layout redirects to /login on that error.
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
 
+let accessToken: string | null = null;
+export function setAccessToken(token: string | null): void {
+  accessToken = token;
+}
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
+// Decode the JWT payload client-side for display only (email/role in the
+// user menu). The token itself is never stored anywhere readable.
+export function tokenPayload(): { email?: string; role?: string; tenantId?: string } | null {
+  if (!accessToken) return null;
+  try {
+    const [, payload] = accessToken.split('.');
+    return JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+  } catch {
+    return null;
+  }
+}
+
+let refreshing: Promise<boolean> | null = null;
+async function tryRefresh(): Promise<boolean> {
+  if (!refreshing) {
+    refreshing = (async () => {
+      try {
+        const res = await fetch(`${BASE}/auth/refresh`, { method: 'POST', credentials: 'include' });
+        if (!res.ok) return false;
+        const data = (await res.json()) as { accessToken?: string };
+        if (!data.accessToken) return false;
+        setAccessToken(data.accessToken);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        refreshing = null;
+      }
+    })();
+  }
+  return refreshing;
+}
+
 export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) }, credentials: 'include' });
-  if (!res.ok) throw new Error(`api ${res.status}: ${await res.text()}`);
+  const doFetch = async (): Promise<Response> =>
+    fetch(`${BASE}${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...(init?.headers ?? {}),
+      },
+      credentials: 'include',
+    });
+  let res = await doFetch();
+  if (res.status === 401 && path !== '/auth/refresh' && path !== '/auth/login') {
+    if (await tryRefresh()) res = await doFetch();
+  }
+  if (!res.ok) {
+    if (res.status === 401) setAccessToken(null);
+    throw new Error(`api ${res.status}: ${await res.text()}`);
+  }
   return res.json() as Promise<T>;
 }
 
@@ -55,4 +118,24 @@ export const api = {
     req<{ intent: unknown; executed: boolean; reason?: string; appointment?: unknown }>('/ai/chat', { method: 'POST', body: JSON.stringify(body) }),
   // Tenant branches (Slice 5) — dashboard dropdowns, never a raw id input.
   branches: () => req<Branch[]>('/tenants/branches'),
+  // Polish slice: dropdown directory (doctors/services/patients/branches) —
+  // no raw ids typed by hand anywhere in the dashboard.
+  directory: () => req<Directory>('/bookings/directory'),
+  // Polish slice: patients list (clinical roles only, server-enforced).
+  patients: () => req<PatientRow[]>('/emr/patients'),
+  // Auth (polish slice): login / signup / forgot-password. No password
+  // field — the backend does not check one yet (Auth slice adds Argon2id).
+  tenantBySlug: (slug: string) => req<{ id: string; name: string; slug: string }>(`/tenants/public/by-slug/${encodeURIComponent(slug)}`),
+  login: (tenantId: string, email: string) => req<{ accessToken: string }>('/auth/login', { method: 'POST', body: JSON.stringify({ tenantId, email }) }),
+  signupStep1: (email: string) => req<{ ok: boolean; nextStep: string; email: string }>('/auth/signup/step-1', { method: 'POST', body: JSON.stringify({ email }) }),
+  signupStep2: (body: { email: string; fullName: string; phone: string; clinicName: string; specialty?: string; city: string }) =>
+    req<{ accessToken: string; tenant: { id: string; slug: string; name: string } }>('/auth/signup/step-2', { method: 'POST', body: JSON.stringify(body) }),
+  logout: () => req<{ ok: boolean }>('/auth/logout', { method: 'POST', body: JSON.stringify({}) }),
 };
+
+export interface DirectoryDoctor { id: string; name: string; specialty: string; branchId: string }
+export interface DirectoryService { id: string; name: string; priceSar: number; durationMin: number; doctorId: string; branchId: string }
+export interface DirectoryPatient { id: string; name: string; phone: string; city: string | null }
+export interface DirectoryBranch { id: string; name: string; city: string }
+export interface Directory { doctors: DirectoryDoctor[]; services: DirectoryService[]; patients: DirectoryPatient[]; branches: DirectoryBranch[] }
+export interface PatientRow { id: string; name: string; phone: string; city: string | null; lastVisitAt: string | null }

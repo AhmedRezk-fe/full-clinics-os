@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
+import { ZodExceptionFilter } from './common/zod-exception.filter';
 import { AuthModule } from './auth/auth.module';
 import { TenantsModule } from './tenants/tenants.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -17,5 +19,8 @@ import { QaModule } from './features/qa/qa.module';
 import { InsuranceModule } from './features/insurance/insurance.module';
 import { GoogleModule } from './features/google/google.module';
 
-@Module({ imports: [PrismaModule, AuthModule, TenantsModule, BookingModule, InboxModule, BillingModule, CampaignsModule, RemindersModule, AiModule, WebsiteModule, FinanceModule, EmrModule, QaModule, InsuranceModule, GoogleModule] })
+@Module({
+  imports: [PrismaModule, AuthModule, TenantsModule, BookingModule, InboxModule, BillingModule, CampaignsModule, RemindersModule, AiModule, WebsiteModule, FinanceModule, EmrModule, QaModule, InsuranceModule, GoogleModule],
+  providers: [{ provide: APP_FILTER, useClass: ZodExceptionFilter }],
+})
 export class AppModule {}

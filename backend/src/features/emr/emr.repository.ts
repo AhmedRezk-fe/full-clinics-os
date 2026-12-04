@@ -13,6 +13,16 @@ export class EmrRepository {
     return this.prisma.user.findFirst({ where: { tenantId, email }, select: { id: true, doctorId: true, role: true } });
   }
 
+  // Polish slice: patients list for the dashboard Patients page.
+  // Display fields only — no health data in the list response.
+  listPatients(tenantId: string) {
+    return this.prisma.patient.findMany({
+      where: { tenantId },
+      select: { id: true, name: true, phone: true, city: true, lastVisitAt: true },
+      orderBy: { name: 'asc' },
+    });
+  }
+
   findPatient(tenantId: string, patientId: string) {
     return this.prisma.patient.findFirst({
       where: { id: patientId, tenantId },

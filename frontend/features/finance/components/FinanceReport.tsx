@@ -1,8 +1,9 @@
 // UI only — profit report: per-branch rows + clinic total. Props in, JSX out.
+// Polish slice: shows the branch NAME (from the directory), never a raw id.
 import { t } from '@/lib/i18n';
 import type { ProfitReport } from '../types/finance.types';
 
-export function FinanceReport({ report }: { report: ProfitReport }) {
+export function FinanceReport({ report, branchNames }: { report: ProfitReport; branchNames?: Record<string, string> }) {
   const rows = Object.entries(report.perBranch);
   return (
     <section className="rounded border border-border p-4">
@@ -15,7 +16,10 @@ export function FinanceReport({ report }: { report: ProfitReport }) {
         <tbody>
           {rows.map(([branchId, r]) => (
             <tr key={branchId}>
-              <td>{branchId}</td><td>{r.incomeSar} {t('common.currency_sar')}</td><td>{r.expenseSar} {t('common.currency_sar')}</td><td>{r.profitSar} {t('common.currency_sar')}</td>
+              <td>{branchNames?.[branchId] ?? branchId}</td>
+              <td dir="ltr">{r.incomeSar} {t('common.currency_sar')}</td>
+              <td dir="ltr">{r.expenseSar} {t('common.currency_sar')}</td>
+              <td dir="ltr">{r.profitSar} {t('common.currency_sar')}</td>
             </tr>
           ))}
           <tr className="font-bold">

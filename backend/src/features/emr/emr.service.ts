@@ -201,6 +201,12 @@ export class EmrService {
     return { patient, allergies, medications, visits, prescriptions, attachments, growthRecords, treatmentPlans };
   }
 
+  // Polish slice: patients list (clinical roles only, same as patient files).
+  async listPatients(tenantId: string, role: string) {
+    this.requireClinical(role);
+    return this.repo.listPatients(tenantId);
+  }
+
   async listAllergies(tenantId: string, patientId: string, role: string) {
     this.requireClinical(role);
     await this.mustOwnPatient(tenantId, patientId);

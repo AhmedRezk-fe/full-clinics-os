@@ -8,23 +8,37 @@ import { emrAr, emrEn } from '@/features/emr/i18n/emr.i18n';
 import { qaAr, qaEn } from '@/features/qa/i18n/qa.i18n';
 import { insuranceAr, insuranceEn } from '@/features/insurance/i18n/insurance.i18n';
 import { googleAr, googleEn } from '@/features/google/i18n/google.i18n';
+import { shellAr, shellEn } from '@/features/shell/i18n/shell.i18n';
+import { authAr, authEn } from '@/features/auth/i18n/auth.i18n';
+import { overviewAr, overviewEn } from '@/features/overview/i18n/overview.i18n';
 
 export type Locale = 'ar-SA' | 'ar-SA-Hejazi' | 'ar-EG' | 'ar-AE' | 'ar' | 'en';
 export const ALL_LOCALES: Locale[] = ['ar-SA', 'ar-SA-Hejazi', 'ar-EG', 'ar-AE', 'ar', 'en'];
 
 const arBase = {
-  ...websiteAr, ...financeAr, ...emrAr, ...qaAr, ...insuranceAr, ...googleAr,
+  ...websiteAr, ...financeAr, ...emrAr, ...qaAr, ...insuranceAr, ...googleAr, ...shellAr, ...authAr, ...overviewAr,
   'app.name': 'كلايد — نظام العيادات', 'app.tagline': 'مفيش مريض يضيع من عيادتك تاني',
   'common.loading': 'جاري التحميل…', 'common.currency_sar': 'ر.س',
   'common.all_branches': 'كل الفروع', 'common.error_loading': 'حصل خطأ أثناء التحميل — حاول تاني', 'common.retry': 'إعادة المحاولة',
+  'common.error': 'حصل خطأ — حاول تاني',
+  'common.all': 'الكل', 'common.choose': 'اختار…',
+  'status.pending': 'مستني التأكيد', 'status.accepted': 'تم القبول', 'status.rejected': 'مرفوض',
+  'status.cancelled': 'ملغي', 'status.rescheduled': 'اتأجل', 'status.checked_in': 'وصل',
+  'status.no_show': 'لم يحضر', 'status.completed': 'تم',
+  'status.issued': 'صادرة', 'status.paid': 'مدفوعة', 'status.partially_paid': 'مدفوعة جزئياً',
+  'status.draft': 'مسودة', 'status.sent': 'أُرسلت', 'status.open': 'مفتوحة', 'status.closed': 'مغلقة',
   'booking.reason_staff': 'قرار موظف الاستقبال',
   'booking.title': 'الحجوزات', 'booking.day': 'اليوم', 'booking.empty': 'مفيش حجوزات في اليوم ده',
   'booking.new': 'حجز جديد', 'booking.doctor_id': 'معرّف الدكتور', 'booking.service_id': 'معرّف الخدمة',
   'booking.patient_id': 'معرّف المريض', 'booking.branch_id': 'معرّف الفرع', 'booking.invalid_time': 'الوقت غير صحيح',
   'booking.conflict': 'الدكتور محجوز في الوقت ده — اختار وقت تاني',
+  'booking.reschedule': 'تأجيل موعد',
   'booking.accept': 'قبول', 'booking.reject': 'رفض', 'booking.check_in': 'تسجيل وصول',
   'booking.complete': 'إتمام', 'booking.no_show': 'لم يحضر', 'booking.cancel': 'إلغاء',
   'inbox.title': 'الإنبوكس', 'inbox.ai_mode': 'وضع الذكاء الاصطناعي', 'inbox.reply': 'اكتب ردك…',
+  'inbox.mode_ai_active': 'الذكاء الاصطناعي بيرد', 'inbox.mode_suggest': 'الذكاء الاصطناعي بيقترح بس',
+  'inbox.mode_human': 'موظف بشري بيرد', 'inbox.mode_paused': 'الذكاء الاصطناعي متوقف',
+  'inbox.empty': 'مفيش محادثات لسه', 'inbox.select': 'اختار محادثة من الشمال',
   'inbox.send': 'إرسال', 'inbox.card_doctor': 'كارت الدكتور', 'inbox.card_calendar': 'كارت التقويم',
   'billing.title': 'الفوترة', 'billing.invoices': 'الفواتير', 'billing.empty': 'مفيش فواتير لسه',
   'billing.new': 'فاتورة جديدة', 'billing.subtotal': 'المجموع', 'billing.vat': 'الضريبة (15%)',
@@ -33,6 +47,9 @@ const arBase = {
   'billing.refund': 'استرجاع', 'billing.refund_reason': 'سبب الاسترجاع', 'billing.method': 'طريقة الدفع',
   'billing.cash': 'كاش', 'billing.mada': 'مدى', 'billing.split_hint': 'ممكن تدفع كاش + مدى — كل جزء بيتسجل لوحده',
   'billing.revenue_by_source': 'الإيراد حسب المصدر',
+  'billing.bookings': 'حجز', 'billing.seller': 'اسم البائع (العيادة)', 'billing.line_description': 'البيان',
+  'billing.m_cash': 'كاش', 'billing.m_mada': 'مدى', 'billing.m_visa': 'فيزا', 'billing.m_mastercard': 'ماستركارد',
+  'billing.m_apple_pay': 'أبل باي', 'billing.m_stc_pay': 'STC Pay',
   'campaigns.title': 'الحملات', 'campaigns.new': 'حملة جديدة', 'campaigns.empty': 'مفيش حملات لسه',
   'campaigns.template': 'القالب', 'campaigns.audience': 'الجمهور', 'campaigns.estimate': 'تقدير التكلفة',
   'campaigns.send': 'إرسال', 'campaigns.funnel': 'القمع', 'campaigns.sent': 'أُرسلت',
@@ -42,18 +59,29 @@ const arBase = {
   'reminders.title': 'التذكيرات', 'reminders.schedule': 'جدولة التذكيرات',
 };
 const enBase = {
-  ...websiteEn, ...financeEn, ...emrEn, ...qaEn, ...insuranceEn, ...googleEn,
+  ...websiteEn, ...financeEn, ...emrEn, ...qaEn, ...insuranceEn, ...googleEn, ...shellEn, ...authEn, ...overviewEn,
   'app.name': 'CLADE — Clinics OS', 'app.tagline': 'No patient lost from your clinic again',
   'common.loading': 'Loading…', 'common.currency_sar': 'SAR',
   'common.all_branches': 'All branches', 'common.error_loading': 'Failed to load — try again', 'common.retry': 'Retry',
+  'common.error': 'Something went wrong — try again',
+  'common.all': 'All', 'common.choose': 'Choose…',
+  'status.pending': 'Pending', 'status.accepted': 'Accepted', 'status.rejected': 'Rejected',
+  'status.cancelled': 'Cancelled', 'status.rescheduled': 'Rescheduled', 'status.checked_in': 'Checked in',
+  'status.no_show': 'No-show', 'status.completed': 'Completed',
+  'status.issued': 'Issued', 'status.paid': 'Paid', 'status.partially_paid': 'Partially paid',
+  'status.draft': 'Draft', 'status.sent': 'Sent', 'status.open': 'Open', 'status.closed': 'Closed',
   'booking.reason_staff': 'Reception staff decision',
   'booking.title': 'Bookings', 'booking.day': 'Day', 'booking.empty': 'No bookings on this day',
   'booking.new': 'New booking', 'booking.doctor_id': 'Doctor ID', 'booking.service_id': 'Service ID',
   'booking.patient_id': 'Patient ID', 'booking.branch_id': 'Branch ID', 'booking.invalid_time': 'Invalid time',
   'booking.conflict': 'Doctor is already booked at this time — pick another slot',
+  'booking.reschedule': 'Reschedule',
   'booking.accept': 'Accept', 'booking.reject': 'Reject', 'booking.check_in': 'Check in',
   'booking.complete': 'Complete', 'booking.no_show': 'No-show', 'booking.cancel': 'Cancel',
   'inbox.title': 'Inbox', 'inbox.ai_mode': 'AI mode', 'inbox.reply': 'Write your reply…',
+  'inbox.mode_ai_active': 'AI replies', 'inbox.mode_suggest': 'AI suggests only',
+  'inbox.mode_human': 'Human replies', 'inbox.mode_paused': 'AI paused',
+  'inbox.empty': 'No conversations yet', 'inbox.select': 'Pick a conversation from the list',
   'inbox.send': 'Send', 'inbox.card_doctor': 'Doctor card', 'inbox.card_calendar': 'Calendar card',
   'billing.title': 'Billing', 'billing.invoices': 'Invoices', 'billing.empty': 'No invoices yet',
   'billing.new': 'New invoice', 'billing.subtotal': 'Subtotal', 'billing.vat': 'VAT (15%)',
@@ -62,6 +90,9 @@ const enBase = {
   'billing.refund': 'Refund', 'billing.refund_reason': 'Refund reason', 'billing.method': 'Payment method',
   'billing.cash': 'Cash', 'billing.mada': 'mada', 'billing.split_hint': 'Split cash + mada — each part is recorded separately',
   'billing.revenue_by_source': 'Revenue by source',
+  'billing.bookings': 'bookings', 'billing.seller': 'Seller name (clinic)', 'billing.line_description': 'Description',
+  'billing.m_cash': 'Cash', 'billing.m_mada': 'mada', 'billing.m_visa': 'Visa', 'billing.m_mastercard': 'Mastercard',
+  'billing.m_apple_pay': 'Apple Pay', 'billing.m_stc_pay': 'STC Pay',
   'campaigns.title': 'Campaigns', 'campaigns.new': 'New campaign', 'campaigns.empty': 'No campaigns yet',
   'campaigns.template': 'Template', 'campaigns.audience': 'Audience', 'campaigns.estimate': 'Cost estimate',
   'campaigns.send': 'Send', 'campaigns.funnel': 'Funnel', 'campaigns.sent': 'Sent',
@@ -91,7 +122,23 @@ export function isRtl(locale: Locale): boolean {
   return locale !== 'en';
 }
 
-// TODO (Slice 1): resolve the locale from the URL / user choice / CF-IPCountry.
-export function t(key: string, locale: Locale = defaultLocale()): string {
-  return dictionaries[locale][key] ?? dictionaries['ar'][key] ?? key;
+// Polish slice: the user's choice (Topbar selector) is persisted in
+// localStorage; changing it reloads the page so server + client render the
+// same locale. Locale-from-URL is a later slice. On the server there is no
+// localStorage, so the Saudi default (ar-SA) wins there.
+const LOCALE_KEY = 'clade-locale';
+export function getLocale(): Locale {
+  if (typeof window === 'undefined') return defaultLocale();
+  const stored = window.localStorage.getItem(LOCALE_KEY);
+  return (ALL_LOCALES as string[]).includes(stored ?? '') ? (stored as Locale) : defaultLocale();
+}
+export function setLocale(locale: Locale): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(LOCALE_KEY, locale);
+  window.location.reload();
+}
+
+export function t(key: string, locale?: Locale): string {
+  const l = locale ?? getLocale();
+  return dictionaries[l][key] ?? dictionaries['ar'][key] ?? key;
 }

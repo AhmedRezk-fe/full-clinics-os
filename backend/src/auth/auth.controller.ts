@@ -4,6 +4,14 @@ import { Response } from 'express';
 import { AuthService, REFRESH_COOKIE } from './auth.service';
 
 const loginDto = z.object({ tenantId: z.string().min(1), email: z.string().email() });
+const signupStep2Dto = z.object({
+  email: z.string().email(),
+  fullName: z.string().min(1).max(200),
+  phone: z.string().min(1).max(30),
+  clinicName: z.string().min(1).max(200),
+  specialty: z.string().max(100).optional(),
+  city: z.string().min(1).max(100),
+});
 
 @Controller('auth')
 export class AuthController {
@@ -14,6 +22,16 @@ export class AuthController {
   @Post('signup/step-1')
   signupStep1(@Body() body: { email: string }) {
     return this.auth.startEmailSignup(body.email);
+  }
+
+  // Step 2: creates the tenant + default branch + OWNER user and issues
+  // tokens. This is what makes signup real instead of a fake form.
+  @Post('signup/step-2')
+  async signupStep2(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    const d = signupStep2Dto.parse(body);
+    const { accessToken, refreshToken, tenant } = await this.auth.signupStep2(d);
+    this.auth.setRefreshCookie(res, refreshToken);
+    return { accessToken, tenant };
   }
 
   // Login: issues a signed access token (15 min) + refresh token in an

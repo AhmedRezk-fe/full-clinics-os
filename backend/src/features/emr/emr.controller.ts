@@ -26,6 +26,10 @@ export class EmrController {
   @Post('visits/:id/sign') signVisit(@Req() req: any, @Param('id') id: string) {
     return this.emr.signVisit(req.tenantId, id, this.actor(req), this.role(req));
   }
+  // Polish slice: patients list for the dashboard Patients page.
+  @Get('patients') listPatients(@Req() req: any) {
+    return this.emr.listPatients(req.tenantId, this.role(req));
+  }
   @Get('patients/:id/file') getFile(@Req() req: any, @Param('id') id: string) {
     return this.emr.getPatientFile(req.tenantId, id, this.actor(req), this.role(req));
   }

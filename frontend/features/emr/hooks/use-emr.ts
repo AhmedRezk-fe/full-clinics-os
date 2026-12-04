@@ -3,6 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { emrApi } from '../api/emr.api';
 
+// Polish slice: patients list for the dashboard Patients page.
+export function usePatients() {
+  return useQuery({ queryKey: ['emr-patients'], queryFn: () => emrApi.patients() });
+}
 export function usePatientFile(patientId: string) {
   return useQuery({ queryKey: ['emr-file', patientId], queryFn: () => emrApi.patientFile(patientId), enabled: !!patientId });
 }

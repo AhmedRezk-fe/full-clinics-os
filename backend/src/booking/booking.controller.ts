@@ -44,6 +44,10 @@ export class BookingController {
   @Get('services') services(@Req() req: any, @Query('branchId') branchId?: string) {
     return this.bookings.listServices(req.tenantId, branchId);
   }
+  // Polish slice: dropdown directory (doctors/services/patients/branches).
+  @Get('directory') directory(@Req() req: any) {
+    return this.bookings.directory(req.tenantId);
+  }
   @Patch('services/:id') updateServiceDeposit(@Req() req: any, @Param('id') id: string, @Body() b: unknown) {
     return this.bookings.updateServiceDeposit(req.tenantId, id, depositDto.parse(b), req.user?.role ?? 'VIEWER');
   }

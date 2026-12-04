@@ -84,6 +84,11 @@ export const emrAr: Record<string, string> = {
   'emr.telehealth_consent_recorded': 'تم تسجيل الموافقة',
   'emr.telehealth_stn_note': 'الاستشارة عن بعد تتم بالفيديو فقط (وليس صوتياً فقط) وفق قواعد الصحة عن بعد السعودية. ترخيص المنشأة والإقرار لدى الشبكة السعودية للصحة عن بعد (STN) مسؤولية العيادة.',
   'emr.specialty': 'التخصص',
+  'emr.patients': 'المرضى',
+  'emr.empty_patients': 'مفيش مرضى مسجلين لسه',
+  'emr.phone': 'الجوال',
+  'emr.city': 'المدينة',
+  'emr.open_file': 'فتح الملف',
 };
 
 export const emrEn: Record<string, string> = {
@@ -170,4 +175,9 @@ export const emrEn: Record<string, string> = {
   'emr.telehealth_consent_recorded': 'Consent recorded',
   'emr.telehealth_stn_note': 'Telehealth is video only (never audio-only) under Saudi telehealth rules. The facility licence and the Saudi Telehealth Network (STN) declaration are the clinic’s responsibility.',
   'emr.specialty': 'Specialty',
+  'emr.patients': 'Patients',
+  'emr.empty_patients': 'No patients registered yet',
+  'emr.phone': 'Phone',
+  'emr.city': 'City',
+  'emr.open_file': 'Open file',
 };

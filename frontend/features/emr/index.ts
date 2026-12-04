@@ -1,6 +1,6 @@
 // EMR feature public surface — pages import only from here.
 export { emrApi } from './api/emr.api';
-export { usePatientFile, useVisit, useDayView, useCreateVisit, useUpdateVisit, useSignVisit, useAddAllergy, useAddMedication, useCreatePrescription, useAddAttachment, useTemplates, useCreateTemplate, usePlans, useCreatePlan, usePlanProgress, useGrowth, useAddGrowth } from './hooks/use-emr';
+export { usePatients, usePatientFile, useVisit, useDayView, useCreateVisit, useUpdateVisit, useSignVisit, useAddAllergy, useAddMedication, useCreatePrescription, useAddAttachment, useTemplates, useCreateTemplate, usePlans, useCreatePlan, usePlanProgress, useGrowth, useAddGrowth } from './hooks/use-emr';
 export { PatientFileView } from './components/PatientFileView';
 export { ToothChart } from './components/ToothChart';
 export { BodyDiagram } from './components/BodyDiagram';
