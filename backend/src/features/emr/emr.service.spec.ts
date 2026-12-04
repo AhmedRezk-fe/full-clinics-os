@@ -81,3 +81,53 @@ describe('EmrService — sign locks the visit', () => {
     await expect(svc.getPatientFile('t1', 'p1', 'rec@x', 'FINANCE')).rejects.toThrow('clinical staff only');
   });
 });
+
+import { BUILT_IN_TEMPLATES } from './emr.service';
+
+// Slice 4b — built-in specialty templates + treatment-plan progress.
+describe('BUILT_IN_TEMPLATES', () => {
+  it('has one template per specialty, unique ids, each with fields', () => {
+    const specialties = BUILT_IN_TEMPLATES.map((t) => t.specialty).sort();
+    expect(specialties).toEqual(['DENTAL', 'DERMATOLOGY', 'GENERAL', 'PEDIATRICS', 'PHYSIOTHERAPY']);
+    const ids = BUILT_IN_TEMPLATES.map((t) => t.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const t of BUILT_IN_TEMPLATES) {
+      expect(t.schema.length).toBeGreaterThan(0);
+      expect(t.schema.every((f) => f.key && f.label && f.type)).toBe(true);
+    }
+    const dental = BUILT_IN_TEMPLATES.find((t) => t.specialty === 'DENTAL')!;
+    expect(dental.schema.find((f) => f.key === 'tooth')).toBeTruthy();
+    expect(dental.schema.find((f) => f.key === 'status')!.options).toContain('caries');
+  });
+});
+
+describe('EmrService — treatment plan progress', () => {
+  const repo: any = {
+    findPlan: jest.fn(),
+    updatePlan: jest.fn(),
+    createAudit: jest.fn(),
+  };
+  const svc = new EmrService(repo as never);
+
+  it('progress increments sessionsDone and completes the plan at the target', async () => {
+    repo.findPlan.mockResolvedValue({ id: 'pl1', tenantId: 't1', branchId: 'b1', patientId: 'p1', sessionsPlanned: 3, sessionsDone: 2, status: 'ACTIVE' });
+    repo.updatePlan.mockImplementation(async (_id: string, data: any) => ({ id: 'pl1', ...data }));
+    const done = await svc.updatePlanProgress('t1', 'pl1', 1, 'dr@x', 'DOCTOR');
+    expect(done.sessionsDone).toBe(3);
+    expect(done.status).toBe('COMPLETED');
+    expect(repo.createAudit).toHaveBeenCalledWith(expect.objectContaining({ action: 'EDIT', entity: 'plan' }));
+  });
+
+  it('progress never exceeds sessionsPlanned; cancelled plan → 422', async () => {
+    repo.findPlan.mockResolvedValue({ id: 'pl2', tenantId: 't1', branchId: 'b1', patientId: 'p1', sessionsPlanned: 2, sessionsDone: 2, status: 'ACTIVE' });
+    repo.updatePlan.mockImplementation(async (_id: string, data: any) => ({ id: 'pl2', ...data }));
+    const capped = await svc.updatePlanProgress('t1', 'pl2', 5, 'dr@x', 'DOCTOR');
+    expect(capped.sessionsDone).toBe(2);
+    repo.findPlan.mockResolvedValue({ id: 'pl3', tenantId: 't1', branchId: 'b1', patientId: 'p1', sessionsPlanned: 5, sessionsDone: 1, status: 'CANCELLED' });
+    await expect(svc.updatePlanProgress('t1', 'pl3', 1, 'dr@x', 'DOCTOR')).rejects.toThrow('cancelled plan');
+  });
+
+  it('receptionist cannot create a plan (403)', async () => {
+    await expect(svc.createPlan('t1', { branchId: 'b1', patientId: 'p1', doctorId: 'd1', specialty: 'PHYSIOTHERAPY', sessionsPlanned: 6 }, 'rec@x', 'RECEPTIONIST')).rejects.toThrow('clinical staff only');
+  });
+});

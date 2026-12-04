@@ -68,3 +68,38 @@ export const attachmentFormSchema = z.object({
   note: z.string().max(500).optional(),
 });
 export type AttachmentFormValues = z.infer<typeof attachmentFormSchema>;
+
+
+// ---- Slice 4b: templates / plans / growth ----
+export const templateFormSchema = z.object({
+  name: z.string().min(1).max(200),
+  specialty: z.enum(['DENTAL', 'DERMATOLOGY', 'PHYSIOTHERAPY', 'PEDIATRICS', 'GENERAL']),
+  schema: z.array(z.object({ key: z.string().min(1), label: z.string().min(1), type: z.string().min(1), options: z.array(z.string()).optional(), required: z.boolean().optional() })).min(1).max(50),
+});
+export type TemplateFormValues = z.infer<typeof templateFormSchema>;
+
+export const planFormSchema = z.object({
+  branchId: z.string().min(1),
+  patientId: z.string().min(1),
+  doctorId: z.string().min(1),
+  specialty: z.enum(['DENTAL', 'DERMATOLOGY', 'PHYSIOTHERAPY', 'PEDIATRICS', 'GENERAL']),
+  diagnosis: z.string().max(500).optional(),
+  goals: z.array(z.string().max(300)).max(20).optional(),
+  sessionsPlanned: z.number().int().min(0).max(500),
+  startDate: z.string().datetime().optional(),
+  reevaluateAt: z.string().datetime().optional(),
+});
+export type PlanFormValues = z.infer<typeof planFormSchema>;
+
+export const growthFormSchema = z.object({
+  branchId: z.string().min(1),
+  patientId: z.string().min(1),
+  date: z.string().datetime().optional(),
+  weightKg: z.number().positive().max(500).optional(),
+  heightCm: z.number().positive().max(300).optional(),
+  headCircCm: z.number().positive().max(200).optional(),
+  vaccine: z.string().max(200).optional(),
+  vaccineDate: z.string().datetime().optional(),
+  note: z.string().max(500).optional(),
+});
+export type GrowthFormValues = z.infer<typeof growthFormSchema>;

@@ -113,7 +113,13 @@ export class BookingService {
     return { date, slots };
   }
 
-  async create(tenantId: string, input: { branchId: string; doctorId: string; serviceId: string; patientId: string; startsAt: string; sourceChannel?: string }) {
+  async create(tenantId: string, input: { branchId: string; doctorId: string; serviceId: string; patientId: string; startsAt: string; sourceChannel?: string; kind?: string; meetingLink?: string }) {
+    // Slice 4b (Telehealth): a video consultation needs a meeting link.
+    // Saudi telehealth rules require VIDEO — never audio-only — so a
+    // telehealth booking without a link is rejected (422), not stored.
+    if ((input.kind ?? 'IN_PERSON') === 'TELEHEALTH' && !input.meetingLink) {
+      throw new UnprocessableEntityException('a telehealth appointment requires a meeting link');
+    }
     const service = await this.prisma.service.findFirst({ where: { id: input.serviceId, tenantId } });
     if (!service) throw new NotFoundException('service not found in this tenant');
     const start = new Date(input.startsAt);
@@ -123,7 +129,7 @@ export class BookingService {
     });
     if (hasConflict(busy, start, end)) throw new ConflictException('doctor is already booked at this time');
     const appt = await this.prisma.appointment.create({
-      data: { tenantId, branchId: input.branchId, doctorId: input.doctorId, serviceId: input.serviceId, patientId: input.patientId, startsAt: start, endsAt: end, sourceChannel: (input.sourceChannel as never) ?? 'WEBSITE' },
+      data: { tenantId, branchId: input.branchId, doctorId: input.doctorId, serviceId: input.serviceId, patientId: input.patientId, startsAt: start, endsAt: end, sourceChannel: (input.sourceChannel as never) ?? 'WEBSITE', kind: (input.kind as never) ?? 'IN_PERSON', meetingLink: input.meetingLink ?? null },
     });
     await this.history(tenantId, appt.id, null, 'PENDING', 'system', 'created');
     return { ...appt, depositDueSar: depositDue(service, service.priceSar) };
@@ -137,6 +143,11 @@ export class BookingService {
     const appt = await this.mustOwn(tenantId, id);
     if (!canTransition(appt.status as string, to as string)) {
       throw new UnprocessableEntityException(`cannot move appointment from ${appt.status} to ${to}`);
+    }
+    // Slice 4b (Telehealth): informed consent must be recorded BEFORE a
+    // virtual encounter starts — check-in without consent is rejected (422).
+    if ((to as string) === 'CHECKED_IN' && (appt as any).kind === 'TELEHEALTH' && !(appt as any).telehealthConsentAt) {
+      throw new UnprocessableEntityException('telehealth check-in requires informed consent first (telehealth-consent endpoint)');
     }
     const updated = await this.prisma.appointment.update({ where: { id }, data: { status: to, ...extra } });
     await this.history(tenantId, id, appt.status as never, to, actor, reason);
@@ -251,5 +262,14 @@ export class BookingService {
       }
     }
     return this.prisma.appointmentSeries.update({ where: { id }, data: { status: 'CANCELLED' } });
+  }
+
+  // ---- Slice 4b: telehealth informed consent ----
+  async setTelehealthConsent(tenantId: string, id: string, actor: string) {
+    const appt = await this.mustOwn(tenantId, id);
+    if ((appt as any).kind !== 'TELEHEALTH') throw new UnprocessableEntityException('only telehealth appointments need informed consent');
+    const updated = await this.prisma.appointment.update({ where: { id }, data: { telehealthConsentAt: new Date() } });
+    await this.history(tenantId, id, appt.status as never, appt.status as never, actor, 'telehealth consent recorded');
+    return updated;
   }
 }

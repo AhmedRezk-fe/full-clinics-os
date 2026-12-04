@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { EmrService } from './emr.service';
-import { allergyDto, attachmentDto, medicationDto, prescriptionDto, visitDto, visitUpdateDto } from './dto/emr.dto';
+import { allergyDto, attachmentDto, growthDto, medicationDto, planDto, planProgressDto, prescriptionDto, templateDto, visitDto, visitUpdateDto } from './dto/emr.dto';
 import { TenantGuard } from '../../common/tenant.guard';
 
 // EMR — HTTP only: parse + delegate, no business logic here.
@@ -55,6 +55,28 @@ export class EmrController {
   }
   @Get('day-view') dayView(@Req() req: any, @Query('doctorId') doctorId: string, @Query('date') date: string) {
     return this.emr.dayView(req.tenantId, this.auth(req), doctorId, date);
+  }
+  // ---- Slice 4b: specialty templates / treatment plans / growth ----
+  @Get('templates') listTemplates(@Req() req: any, @Query('specialty') specialty?: string) {
+    return this.emr.listTemplates(req.tenantId, specialty, this.role(req));
+  }
+  @Post('templates') createTemplate(@Req() req: any, @Body() body: unknown) {
+    return this.emr.createTemplate(req.tenantId, templateDto.parse(body), this.actor(req), this.role(req));
+  }
+  @Post('plans') createPlan(@Req() req: any, @Body() body: unknown) {
+    return this.emr.createPlan(req.tenantId, planDto.parse(body), this.actor(req), this.role(req));
+  }
+  @Get('patients/:id/plans') listPlans(@Req() req: any, @Param('id') id: string) {
+    return this.emr.listPlans(req.tenantId, id, this.role(req));
+  }
+  @Patch('plans/:id/progress') updatePlanProgress(@Req() req: any, @Param('id') id: string, @Body() body: unknown) {
+    return this.emr.updatePlanProgress(req.tenantId, id, planProgressDto.parse(body).increment ?? 1, this.actor(req), this.role(req));
+  }
+  @Post('patients/:id/growth') addGrowth(@Req() req: any, @Param('id') id: string, @Body() body: unknown) {
+    return this.emr.addGrowthRecord(req.tenantId, growthDto.parse({ ...(body as Record<string, unknown>), patientId: id }), this.actor(req), this.role(req));
+  }
+  @Get('patients/:id/growth') listGrowth(@Req() req: any, @Param('id') id: string) {
+    return this.emr.listGrowth(req.tenantId, id, this.role(req));
   }
   @Get('audit') listAudit(@Req() req: any, @Query('patientId') patientId?: string) {
     return this.emr.listAudit(req.tenantId, patientId, this.role(req));

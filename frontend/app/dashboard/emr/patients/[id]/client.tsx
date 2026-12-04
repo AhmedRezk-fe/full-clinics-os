@@ -6,8 +6,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { t } from '@/lib/i18n';
 import {
-  PatientFileView, VisitForm, usePatientFile, useCreateVisit, useAddAllergy,
-  useAddMedication, useCreatePrescription, useAddAttachment,
+  PatientFileView, VisitForm, GrowthChart, PhysioPlanForm, usePatientFile, useCreateVisit, useAddAllergy,
+  useAddMedication, useCreatePrescription, useAddAttachment, useAddGrowth, useCreatePlan, usePlanProgress,
   allergyFormSchema, medicationFormSchema, prescriptionFormSchema, attachmentFormSchema,
   type AllergyFormValues, type MedicationFormValues, type PrescriptionFormValues, type AttachmentFormValues, type VisitFormValues,
 } from '@/features/emr';
@@ -19,6 +19,9 @@ export function PatientFileClient({ patientId }: { patientId: string }) {
   const addMedication = useAddMedication();
   const createPrescription = useCreatePrescription();
   const addAttachment = useAddAttachment();
+  const addGrowth = useAddGrowth();
+  const createPlan = useCreatePlan();
+  const planProgress = usePlanProgress();
   const [branchId, setBranchId] = useState('');
   const [doctorId, setDoctorId] = useState('');
   const [allergyAlert, setAllergyAlert] = useState<string[]>([]);
@@ -36,6 +39,37 @@ export function PatientFileClient({ patientId }: { patientId: string }) {
     <main className="flex flex-col gap-4 p-4">
       <h1 className="text-xl font-bold">{t('emr.patient_file')}</h1>
       <PatientFileView file={file} />
+      {/* Slice 4b: growth + treatment plans */}
+      <section className="rounded border p-4">
+        <GrowthChart
+          records={file.growthRecords ?? []}
+          branchId={branchId}
+          patientId={patientId}
+          onAdd={(v) => addGrowth.mutate({ patientId, body: v })}
+        />
+      </section>
+      <section className="rounded border p-4">
+        <h2 className="font-bold">{t('emr.plans')}</h2>
+        {(file.treatmentPlans ?? []).length === 0 && <p className="text-sm text-muted-foreground">{t('emr.empty')}</p>}
+        {(file.treatmentPlans ?? []).map((pl) => (
+          <div key={pl.id} className="border-b py-2 text-sm">
+            <div>{pl.diagnosis ?? pl.specialty} — {pl.sessionsDone}/{pl.sessionsPlanned} — {pl.status}</div>
+            {pl.status === 'ACTIVE' && (
+              <button onClick={() => planProgress.mutate({ planId: pl.id })} className="mt-1 rounded border px-2 py-1 text-xs">
+                {t('emr.progress')} +1
+              </button>
+            )}
+          </div>
+        ))}
+        {branchId && doctorId && (
+          <div className="mt-3">
+            <PhysioPlanForm
+              defaults={{ branchId, patientId, doctorId, specialty: 'PHYSIOTHERAPY', sessionsPlanned: 0 }}
+              onSubmit={(v) => createPlan.mutate(v)}
+            />
+          </div>
+        )}
+      </section>
       {allergyAlert.length > 0 && (
         <div className="rounded border border-red-300 bg-red-50 p-3 text-red-900 dark:bg-red-950 dark:text-red-100">
           {t('emr.allergy_alert')}: {allergyAlert.join(', ')}

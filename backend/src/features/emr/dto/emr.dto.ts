@@ -23,6 +23,7 @@ export const visitDto = z.object({
   patientId: z.string(),
   doctorId: z.string(),
   appointmentId: z.string().optional(),
+  templateId: z.string().optional(),
   subjective: z.string().max(5000).optional(),
   objective: z.string().max(5000).optional(),
   assessment: z.string().max(5000).optional(),
@@ -34,6 +35,8 @@ export const visitDto = z.object({
 });
 
 export const visitUpdateDto = z.object({
+  // Slice 4b: attach a specialty template + its structured data to a visit.
+  templateId: z.string().optional(),
   subjective: z.string().max(5000).optional(),
   objective: z.string().max(5000).optional(),
   assessment: z.string().max(5000).optional(),
@@ -95,3 +98,44 @@ export const attachmentDto = z.object({
   mimeType: z.string().max(100).optional(),
   note: z.string().max(500).optional(),
 });
+
+// ---- Slice 4b: specialty templates / treatment plans / growth ----
+const templateSpecialties = ['DENTAL', 'DERMATOLOGY', 'PHYSIOTHERAPY', 'PEDIATRICS', 'GENERAL'] as const;
+
+// Tenant custom template (built-ins are code constants in the service).
+export const templateDto = z.object({
+  name: z.string().min(1).max(200),
+  specialty: z.enum(templateSpecialties),
+  schema: z.array(z.object({ key: z.string().min(1), label: z.string().min(1), type: z.string().min(1), options: z.array(z.string()).optional(), required: z.boolean().optional() })).min(1).max(50),
+});
+export type TemplateInput = z.infer<typeof templateDto>;
+
+// Multi-visit treatment plan (physio / dental).
+export const planDto = z.object({
+  branchId: z.string(),
+  patientId: z.string(),
+  doctorId: z.string(),
+  specialty: z.enum(templateSpecialties),
+  diagnosis: z.string().max(500).optional(),
+  goals: z.array(z.string().max(300)).max(20).optional(),
+  sessionsPlanned: z.number().int().min(0).max(500),
+  startDate: z.string().datetime().optional(),
+  reevaluateAt: z.string().datetime().optional(),
+});
+export type PlanInput = z.infer<typeof planDto>;
+export const planProgressDto = z.object({ increment: z.number().int().min(1).max(100).optional() });
+export type PlanProgressInput = z.infer<typeof planProgressDto>;
+
+// Pediatrics growth + vaccinations.
+export const growthDto = z.object({
+  branchId: z.string(),
+  patientId: z.string(),
+  date: z.string().datetime().optional(),
+  weightKg: z.number().positive().max(500).optional(),
+  heightCm: z.number().positive().max(300).optional(),
+  headCircCm: z.number().positive().max(200).optional(),
+  vaccine: z.string().max(200).optional(),
+  vaccineDate: z.string().datetime().optional(),
+  note: z.string().max(500).optional(),
+});
+export type GrowthInput = z.infer<typeof growthDto>;

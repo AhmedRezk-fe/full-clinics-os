@@ -17,6 +17,13 @@ export const bookingFormSchema = z.object({
   patientId: z.string().min(1),
   startsAt: datetimeLocalSchema,
   sourceChannel: z.enum(['WHATSAPP', 'WEBSITE', 'INSTAGRAM', 'MESSENGER', 'TELEGRAM']).default('WEBSITE'),
+  kind: z.enum(['IN_PERSON', 'TELEHEALTH']).default('IN_PERSON'),
+  meetingLink: z.string().url().max(500).optional(),
+}).superRefine((v, ctx) => {
+  // Slice 4b (Telehealth): video consultation needs a meeting link.
+  if (v.kind === 'TELEHEALTH' && !v.meetingLink) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['meetingLink'], message: 'telehealth requires a meeting link' });
+  }
 });
 export type BookingForm = z.infer<typeof bookingFormSchema>;
 

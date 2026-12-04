@@ -27,7 +27,7 @@ export class EmrRepository {
     return this.prisma.doctor.findFirst({ where: { id: doctorId, tenantId, ...(branchId ? { branchId } : {}) }, select: { id: true, branchId: true, name: true } });
   }
 
-  createVisit(data: { tenantId: string; branchId: string; patientId: string; doctorId: string; appointmentId?: string; subjective?: string; objective?: string; assessment?: string; plan?: string; vitals?: unknown; diagnoses?: unknown; visitMedications?: unknown; templateData?: unknown }) {
+  createVisit(data: { tenantId: string; branchId: string; patientId: string; doctorId: string; appointmentId?: string; subjective?: string; objective?: string; assessment?: string; plan?: string; vitals?: unknown; diagnoses?: unknown; visitMedications?: unknown; templateId?: string; templateData?: unknown }) {
     return this.prisma.visit.create({ data: { ...data, vitals: (data.vitals ?? undefined) as never, diagnoses: (data.diagnoses ?? []) as never, visitMedications: (data.visitMedications ?? []) as never, templateData: (data.templateData ?? undefined) as never } });
   }
 
@@ -35,7 +35,7 @@ export class EmrRepository {
     return this.prisma.visit.findFirst({ where: { id: visitId, tenantId }, include: { attachments: true, prescriptions: true } });
   }
 
-  updateVisit(id: string, data: { subjective?: string; objective?: string; assessment?: string; plan?: string; vitals?: unknown; diagnoses?: unknown; visitMedications?: unknown; templateData?: unknown }) {
+  updateVisit(id: string, data: { subjective?: string; objective?: string; assessment?: string; plan?: string; vitals?: unknown; diagnoses?: unknown; visitMedications?: unknown; templateId?: string; templateData?: unknown }) {
     return this.prisma.visit.update({
       where: { id },
       data: { ...data, vitals: (data.vitals ?? undefined) as never, diagnoses: (data.diagnoses ?? undefined) as never, visitMedications: (data.visitMedications ?? undefined) as never, templateData: (data.templateData ?? undefined) as never },
@@ -92,6 +92,35 @@ export class EmrRepository {
 
   listAudit(tenantId: string, patientId?: string) {
     return this.prisma.emrAudit.findMany({ where: { tenantId, ...(patientId ? { patientId } : {}) }, orderBy: { createdAt: 'desc' }, take: 200 });
+  }
+
+  // ---- Slice 4b: templates / plans / growth ----
+  listTemplates(tenantId: string, specialty?: string) {
+    return this.prisma.specialtyTemplate.findMany({ where: { tenantId, active: true, ...(specialty ? { specialty: specialty as never } : {}) }, orderBy: { name: 'asc' } });
+  }
+  createTemplate(tenantId: string, input: { name: string; specialty: string; schema: unknown }) {
+    return this.prisma.specialtyTemplate.create({ data: { tenantId, name: input.name, specialty: input.specialty as never, schema: input.schema as never } });
+  }
+  findTemplate(tenantId: string, id: string) {
+    return this.prisma.specialtyTemplate.findFirst({ where: { id, tenantId } });
+  }
+  createPlan(tenantId: string, input: { branchId: string; patientId: string; doctorId: string; specialty: string; diagnosis?: string; goals?: string[]; sessionsPlanned: number; startDate?: Date; reevaluateAt?: Date }) {
+    return this.prisma.treatmentPlan.create({ data: { tenantId, branchId: input.branchId, patientId: input.patientId, doctorId: input.doctorId, specialty: input.specialty as never, diagnosis: input.diagnosis, goals: input.goals ?? [], sessionsPlanned: input.sessionsPlanned, startDate: input.startDate, reevaluateAt: input.reevaluateAt } });
+  }
+  findPlan(tenantId: string, id: string) {
+    return this.prisma.treatmentPlan.findFirst({ where: { id, tenantId } });
+  }
+  updatePlan(id: string, data: { sessionsDone?: number; status?: string; endDate?: Date }) {
+    return this.prisma.treatmentPlan.update({ where: { id }, data: { ...(data.sessionsDone !== undefined ? { sessionsDone: data.sessionsDone } : {}), ...(data.status ? { status: data.status as never } : {}), ...(data.endDate ? { endDate: data.endDate } : {}) } });
+  }
+  listPlans(tenantId: string, patientId: string) {
+    return this.prisma.treatmentPlan.findMany({ where: { tenantId, patientId }, orderBy: { createdAt: 'desc' } });
+  }
+  createGrowth(tenantId: string, input: { branchId: string; patientId: string; date?: Date; weightKg?: number; heightCm?: number; headCircCm?: number; vaccine?: string; vaccineDate?: Date; note?: string; recordedBy: string }) {
+    return this.prisma.growthRecord.create({ data: { tenantId, branchId: input.branchId, patientId: input.patientId, date: input.date, weightKg: input.weightKg, heightCm: input.heightCm, headCircCm: input.headCircCm, vaccine: input.vaccine, vaccineDate: input.vaccineDate, note: input.note, recordedBy: input.recordedBy } });
+  }
+  listGrowth(tenantId: string, patientId: string) {
+    return this.prisma.growthRecord.findMany({ where: { tenantId, patientId }, orderBy: { date: 'asc' } });
   }
 
   findDayAppointments(tenantId: string, doctorId: string, from: Date, to: Date) {

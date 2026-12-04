@@ -12,6 +12,44 @@ import { EmrRepository } from './emr.repository';
 export interface Vitals { bpSys?: number; bpDia?: number; hr?: number; tempC?: number; spo2?: number; weightKg?: number; heightCm?: number }
 export interface PrescriptionItem { generic: string; ingredient?: string; route: string; dose: string; frequency: string; durationDays?: number; quantity?: number; instructions?: string }
 
+/**
+ * Built-in specialty templates (Slice 4b) — code constants, not DB rows.
+ * Field definitions: [{ key, label, type, options?, required? }].
+ * A clinic can add its own custom templates (DB rows) on top of these.
+ */
+export interface TemplateField { key: string; label: string; type: string; options?: string[]; required?: boolean }
+export interface BuiltInTemplate { id: string; name: string; specialty: string; schema: TemplateField[] }
+export const BUILT_IN_TEMPLATES: BuiltInTemplate[] = [
+  { id: 'builtin:dental-tooth-chart', name: 'Dental Tooth Chart (FDI)', specialty: 'DENTAL', schema: [
+    { key: 'tooth', label: 'Tooth (FDI 11-48)', type: 'tooth', required: true },
+    { key: 'status', label: 'Tooth status', type: 'select', options: ['healthy', 'caries', 'filling', 'crown', 'missing', 'implant'], required: true },
+    { key: 'note', label: 'Note', type: 'text' },
+  ] },
+  { id: 'builtin:derma-body-diagram', name: 'Dermatology Body Diagram', specialty: 'DERMATOLOGY', schema: [
+    { key: 'region', label: 'Body region', type: 'select', options: ['face', 'scalp', 'neck', 'chest', 'back', 'arms', 'hands', 'legs', 'feet'], required: true },
+    { key: 'lesion', label: 'Lesion type', type: 'select', options: ['acne', 'psoriasis', 'eczema', 'mole', 'rash', 'other'] },
+    { key: 'grade', label: 'Grade (1-4)', type: 'number' },
+    { key: 'note', label: 'Note', type: 'text' },
+  ] },
+  { id: 'builtin:physio-plan', name: 'Physiotherapy Plan', specialty: 'PHYSIOTHERAPY', schema: [
+    { key: 'goal', label: 'Treatment goal', type: 'text', required: true },
+    { key: 'exercises', label: 'Home exercises', type: 'text' },
+    { key: 'sessionsPlanned', label: 'Sessions planned', type: 'number', required: true },
+    { key: 'progress', label: 'Progress measure', type: 'text' },
+  ] },
+  { id: 'builtin:peds-growth', name: 'Pediatrics Growth + Vaccines', specialty: 'PEDIATRICS', schema: [
+    { key: 'weightKg', label: 'Weight (kg)', type: 'number', required: true },
+    { key: 'heightCm', label: 'Height (cm)', type: 'number' },
+    { key: 'headCircCm', label: 'Head circumference (cm)', type: 'number' },
+    { key: 'vaccine', label: 'Vaccine given', type: 'text' },
+  ] },
+  { id: 'builtin:general-chronic', name: 'General Chronic Follow-up', specialty: 'GENERAL', schema: [
+    { key: 'condition', label: 'Chronic condition', type: 'text', required: true },
+    { key: 'followUpWeeks', label: 'Follow-up interval (weeks)', type: 'number' },
+    { key: 'medReview', label: 'Medication review', type: 'text' },
+  ] },
+];
+
 /** BMI from metric vitals; null when weight/height are missing. Never stored. */
 export function calcBmi(weightKg?: number, heightCm?: number): number | null {
   if (!weightKg || !heightCm || weightKg <= 0 || heightCm <= 0) return null;
@@ -96,10 +134,21 @@ export class EmrService {
     return doctor;
   }
 
-  async createVisit(tenantId: string, input: { branchId: string; patientId: string; doctorId: string; appointmentId?: string; subjective?: string; objective?: string; assessment?: string; plan?: string; vitals?: Vitals; diagnoses?: unknown; visitMedications?: unknown; templateData?: unknown }, actor: string, role: string) {
+  // A template id is either a built-in constant (builtin:...) or a tenant
+  // custom row. Anything else is a 404 — never silently accept an id.
+  private async mustOwnTemplate(tenantId: string, templateId: string) {
+    const builtin = BUILT_IN_TEMPLATES.find((t) => t.id === templateId);
+    if (builtin) return { ...builtin, builtIn: true };
+    const row = await this.repo.findTemplate(tenantId, templateId);
+    if (!row) throw new NotFoundException('template not found in this tenant');
+    return { ...row, builtIn: false };
+  }
+
+  async createVisit(tenantId: string, input: { branchId: string; patientId: string; doctorId: string; appointmentId?: string; subjective?: string; objective?: string; assessment?: string; plan?: string; vitals?: Vitals; diagnoses?: unknown; visitMedications?: unknown; templateId?: string; templateData?: unknown }, actor: string, role: string) {
     this.requireClinical(role);
     await this.mustOwnPatient(tenantId, input.patientId);
     await this.mustOwnDoctor(tenantId, input.doctorId, input.branchId);
+    if (input.templateId) await this.mustOwnTemplate(tenantId, input.templateId);
     const visit = await this.repo.createVisit({ tenantId, ...input });
     await this.repo.createAudit({ tenantId, branchId: input.branchId, patientId: input.patientId, actor, action: 'CREATE', entity: 'visit', entityId: visit.id });
     return visit;
@@ -112,11 +161,12 @@ export class EmrService {
     return visit;
   }
 
-  async updateVisit(tenantId: string, visitId: string, input: { subjective?: string; objective?: string; assessment?: string; plan?: string; vitals?: Vitals; diagnoses?: unknown; visitMedications?: unknown; templateData?: unknown }, actor: string, role: string) {
+  async updateVisit(tenantId: string, visitId: string, input: { subjective?: string; objective?: string; assessment?: string; plan?: string; vitals?: Vitals; diagnoses?: unknown; visitMedications?: unknown; templateId?: string; templateData?: unknown }, actor: string, role: string) {
     this.requireClinical(role);
     const visit = await this.repo.findVisit(tenantId, visitId);
     if (!visit) throw new NotFoundException('visit not found in this tenant');
     if (visit.status === 'SIGNED') throw new UnprocessableEntityException('a signed visit is locked and cannot be edited');
+    if (input.templateId) await this.mustOwnTemplate(tenantId, input.templateId);
     const updated = await this.repo.updateVisit(visitId, input);
     await this.repo.createAudit({ tenantId, branchId: visit.branchId, patientId: visit.patientId, actor, action: 'EDIT', entity: 'visit', entityId: visitId });
     return updated;
@@ -138,15 +188,17 @@ export class EmrService {
   async getPatientFile(tenantId: string, patientId: string, actor: string, role: string) {
     this.requireClinical(role);
     const patient = await this.mustOwnPatient(tenantId, patientId);
-    const [allergies, medications, visits, prescriptions, attachments] = await Promise.all([
+    const [allergies, medications, visits, prescriptions, attachments, growthRecords, treatmentPlans] = await Promise.all([
       this.repo.findAllergies(tenantId, patientId),
       this.repo.findMedications(tenantId, patientId, true),
       this.repo.listVisits(tenantId, patientId),
       this.repo.listPrescriptions(tenantId, patientId),
       this.repo.listAttachments(tenantId, patientId),
+      this.repo.listGrowth(tenantId, patientId),
+      this.repo.listPlans(tenantId, patientId),
     ]);
     await this.repo.createAudit({ tenantId, branchId: patient.branchId, patientId, actor, action: 'OPEN', entity: 'file', entityId: patientId });
-    return { patient, allergies, medications, visits, prescriptions, attachments };
+    return { patient, allergies, medications, visits, prescriptions, attachments, growthRecords, treatmentPlans };
   }
 
   async listAllergies(tenantId: string, patientId: string, role: string) {
@@ -238,6 +290,63 @@ export class EmrService {
       appointmentId: a.id, startsAt: a.startsAt, endsAt: a.endsAt, status: a.status, serviceName: a.service?.name,
       patient: { id: a.patient.id, name: a.patient.name, mrn: a.patient.mrn, allergiesCount: a.patient._count?.allergies ?? 0, lastVisitAt: a.patient.visits?.[0]?.createdAt ?? null },
     }));
+  }
+
+  // ---- Slice 4b: specialty templates / treatment plans / growth ----
+  async listTemplates(tenantId: string, specialty: string | undefined, role: string) {
+    this.requireClinical(role);
+    const custom = await this.repo.listTemplates(tenantId, specialty);
+    const builtins = BUILT_IN_TEMPLATES
+      .filter((t) => !specialty || t.specialty === specialty)
+      .map((t) => ({ ...t, tenantId, active: true, builtIn: true, createdAt: null }));
+    return [...builtins, ...custom.map((c) => ({ ...c, builtIn: false }))];
+  }
+
+  async createTemplate(tenantId: string, input: { name: string; specialty: string; schema: unknown }, actor: string, role: string) {
+    if (!['OWNER', 'ADMIN', 'MANAGER'].includes(role)) throw new ForbiddenException('only owner/admin/manager can create templates');
+    const created = await this.repo.createTemplate(tenantId, input);
+    return { ...created, builtIn: false };
+  }
+
+  async createPlan(tenantId: string, input: { branchId: string; patientId: string; doctorId: string; specialty: string; diagnosis?: string; goals?: string[]; sessionsPlanned: number; startDate?: string; reevaluateAt?: string }, actor: string, role: string) {
+    this.requireClinical(role);
+    await this.mustOwnPatient(tenantId, input.patientId);
+    await this.mustOwnDoctor(tenantId, input.doctorId, input.branchId);
+    const plan = await this.repo.createPlan(tenantId, { ...input, startDate: input.startDate ? new Date(input.startDate) : undefined, reevaluateAt: input.reevaluateAt ? new Date(input.reevaluateAt) : undefined });
+    await this.repo.createAudit({ tenantId, branchId: input.branchId, patientId: input.patientId, actor, action: 'CREATE', entity: 'plan', entityId: plan.id });
+    return plan;
+  }
+
+  async updatePlanProgress(tenantId: string, planId: string, increment: number, actor: string, role: string) {
+    this.requireClinical(role);
+    const plan = await this.repo.findPlan(tenantId, planId);
+    if (!plan) throw new NotFoundException('plan not found in this tenant');
+    if (plan.status === 'CANCELLED') throw new UnprocessableEntityException('a cancelled plan cannot progress');
+    const done = Math.min(plan.sessionsDone + increment, plan.sessionsPlanned || plan.sessionsDone + increment);
+    const completed = plan.sessionsPlanned > 0 && done >= plan.sessionsPlanned;
+    const updated = await this.repo.updatePlan(planId, { sessionsDone: done, ...(completed ? { status: 'COMPLETED', endDate: new Date() } : {}) });
+    await this.repo.createAudit({ tenantId, branchId: plan.branchId, patientId: plan.patientId, actor, action: 'EDIT', entity: 'plan', entityId: planId });
+    return updated;
+  }
+
+  async listPlans(tenantId: string, patientId: string, role: string) {
+    this.requireClinical(role);
+    await this.mustOwnPatient(tenantId, patientId);
+    return this.repo.listPlans(tenantId, patientId);
+  }
+
+  async addGrowthRecord(tenantId: string, input: { branchId: string; patientId: string; date?: string; weightKg?: number; heightCm?: number; headCircCm?: number; vaccine?: string; vaccineDate?: string; note?: string }, actor: string, role: string) {
+    this.requireClinical(role);
+    await this.mustOwnPatient(tenantId, input.patientId);
+    const record = await this.repo.createGrowth(tenantId, { ...input, date: input.date ? new Date(input.date) : undefined, vaccineDate: input.vaccineDate ? new Date(input.vaccineDate) : undefined, recordedBy: actor });
+    await this.repo.createAudit({ tenantId, branchId: input.branchId, patientId: input.patientId, actor, action: 'CREATE', entity: 'growth', entityId: record.id });
+    return record;
+  }
+
+  async listGrowth(tenantId: string, patientId: string, role: string) {
+    this.requireClinical(role);
+    await this.mustOwnPatient(tenantId, patientId);
+    return this.repo.listGrowth(tenantId, patientId);
   }
 
   async listAudit(tenantId: string, patientId: string | undefined, role: string) {

@@ -61,3 +61,42 @@ export function useAddAttachment() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['emr-file'] }),
   });
 }
+
+// ---- Slice 4b: templates / plans / growth ----
+export function useTemplates(specialty?: string) {
+  return useQuery({ queryKey: ['emr-templates', specialty], queryFn: () => emrApi.templates(specialty) });
+}
+export function useCreateTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: unknown) => emrApi.createTemplate(body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['emr-templates'] }),
+  });
+}
+export function usePlans(patientId: string) {
+  return useQuery({ queryKey: ['emr-plans', patientId], queryFn: () => emrApi.plans(patientId), enabled: !!patientId });
+}
+export function useCreatePlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: unknown) => emrApi.createPlan(body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['emr-plans'] }),
+  });
+}
+export function usePlanProgress() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ planId, increment }: { planId: string; increment?: number }) => emrApi.planProgress(planId, increment),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['emr-plans'] }); qc.invalidateQueries({ queryKey: ['emr-file'] }); },
+  });
+}
+export function useGrowth(patientId: string) {
+  return useQuery({ queryKey: ['emr-growth', patientId], queryFn: () => emrApi.growth(patientId), enabled: !!patientId });
+}
+export function useAddGrowth() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ patientId, body }: { patientId: string; body: unknown }) => emrApi.addGrowth(patientId, body),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['emr-growth'] }); qc.invalidateQueries({ queryKey: ['emr-file'] }); },
+  });
+}
