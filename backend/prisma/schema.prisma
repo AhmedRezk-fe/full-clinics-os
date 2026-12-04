@@ -1,4 +1,9 @@
-// Prisma schema — Foundation + Slice 1 (Booking + Inbox).
+// Prisma schema — Foundation + Slice 1 (Booking + Inbox) + Slice 2 (Billing + Campaigns + Reminders).
+// Research: Wittify Healthcare (reminders day-before + one-tap reschedule,
+// post-visit follow-up, Payment Collection = one fixed payment link) +
+// Saudi clinic needs (WhatsApp reminders cut no-shows; deposits by mada /
+// Apple Pay; ZATCA simplified invoice + QR, 15% VAT, SAR; payment links on
+// every invoice; campaigns only to consented patients, never opt-outs).
 // Every clinic-owned table carries tenant_id; every booking/patient/
 // invoice/finance row also carries branch_id. Money is NEVER mixed
 // across branches: branch_id is immutable after issue.
@@ -37,6 +42,13 @@ model Tenant {
   appointments Appointment[]
   waitlist  WaitlistEntry[]
   conversations Conversation[]
+  invoices  Invoice[]
+  payments  Payment[]
+  refunds   Refund[]
+  campaigns Campaign[]
+  templates CampaignTemplate[]
+  campaignEvents CampaignEvent[]
+  reminders AppointmentReminder[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -53,6 +65,10 @@ model Branch {
   appointments Appointment[]
   waitlist  WaitlistEntry[]
   conversations Conversation[]
+  invoices  Invoice[]
+  payments  Payment[]
+  refunds   Refund[]
+  campaigns Campaign[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([tenantId])
@@ -128,6 +144,67 @@ enum WaitlistStatus {
   EXPIRED
 }
 
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PAID
+  PARTIALLY_PAID
+  OVERDUE
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CASH
+  MADA
+  VISA
+  MASTERCARD
+  APPLE_PAY
+  STC_PAY
+}
+
+enum PaymentProvider {
+  MOYASAR
+  TAP
+  STUB
+}
+
+enum CampaignStatus {
+  DRAFT
+  APPROVED
+  SCHEDULED
+  SENDING
+  SENT
+  COMPLETED
+  CANCELLED
+}
+
+enum TemplateCategory {
+  MARKETING
+  UTILITY
+}
+
+enum CampaignEventType {
+  SENT
+  DELIVERED
+  READ
+  REPLIED
+  BOOKED
+  FAILED
+}
+
+enum ReminderType {
+  REMINDER_24H
+  REMINDER_2H
+  NO_SHOW_RECOVERY
+}
+
+enum ReminderStatus {
+  PENDING
+  SENT
+  FAILED
+  CANCELLED
+}
+
 model Doctor {
   id           String        @id @default(cuid())
   tenantId     String
@@ -174,13 +251,23 @@ model Patient {
   name         String
   phone        String
   locale       String        @default("ar-SA")
+  city         String?
+  // Marketing consent: campaigns ONLY go to patients with consent=true.
+  // Opt-out is recorded with a timestamp; consent=false + optOutAt set
+  // means never message them again for marketing.
+  marketingConsent Boolean @default(false)
+  marketingOptOutAt DateTime?
+  lastVisitAt  DateTime?
   appointments Appointment[]
   conversations Conversation[]
   waitlist     WaitlistEntry[]
+  invoices     Invoice[]
+  campaignEvents CampaignEvent[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   @@unique([tenantId, phone])
   @@index([tenantId, branchId])
+  @@index([tenantId, marketingConsent])
 }
 
 model Appointment {
@@ -204,6 +291,8 @@ model Appointment {
   refundPolicy  String?
   notes         String?
   history       AppointmentHistory[]
+  invoices      Invoice[]
+  reminders     AppointmentReminder[]
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
   @@index([tenantId, branchId])
@@ -278,3 +367,190 @@ model Message {
 }
 
 // Slice 1 relations on Foundation models.
+
+// ---- Slice 2: Billing ----
+// Amounts are whole SAR (like Service.priceSar). VAT is 15% in Saudi Arabia.
+// Invoice numbers are per-branch and immutable after issue: an invoice of
+// branch A never appears in branch B reports, and branch_id never changes.
+model Invoice {
+  id              String        @id @default(cuid())
+  tenantId        String
+  tenant          Tenant        @relation(fields: [tenantId], references: [id])
+  branchId        String
+  branch          Branch        @relation(fields: [branchId], references: [id])
+  appointmentId   String?
+  appointment     Appointment?  @relation(fields: [appointmentId], references: [id])
+  patientId       String
+  patient         Patient       @relation(fields: [patientId], references: [id])
+  // Per-branch sequence, e.g. INV-RUH-0001. Unique per branch, never reused.
+  number          String
+  subtotalSar     Int
+  vatSar          Int
+  totalSar        Int
+  status          InvoiceStatus @default(DRAFT)
+  sellerName      String
+  sellerVatNumber String?
+  buyerName       String?
+  // ZATCA-ready: simplified invoice QR payload is generated at issue time
+  // by the ZATCA integration (Slice 3+); this field holds the payload once
+  // cleared. Until then it is a placeholder — never a fake valid QR.
+  zatcaQr         String?
+  paymentLinkToken String?      @unique
+  issuedAt        DateTime?
+  dueAt           DateTime?
+  paidAt          DateTime?
+  notes           String?
+  lines           InvoiceLine[]
+  payments        Payment[]
+  refunds         Refund[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  @@unique([branchId, number])
+  @@index([tenantId, branchId])
+  @@index([tenantId, patientId])
+  @@index([tenantId, status])
+}
+
+model InvoiceLine {
+  id          String  @id @default(cuid())
+  tenantId    String
+  invoiceId   String
+  invoice     Invoice @relation(fields: [invoiceId], references: [id])
+  description String
+  quantity    Int     @default(1)
+  unitPriceSar Int
+  amountSar   Int
+  @@index([tenantId, invoiceId])
+}
+
+model Payment {
+  id          String          @id @default(cuid())
+  tenantId    String
+  tenant      Tenant          @relation(fields: [tenantId], references: [id])
+  branchId    String
+  branch      Branch          @relation(fields: [branchId], references: [id])
+  invoiceId   String
+  invoice     Invoice         @relation(fields: [invoiceId], references: [id])
+  method      PaymentMethod
+  provider    PaymentProvider @default(STUB)
+  amountSar   Int
+  // Gateway reference (Moyasar/Tap payment id) once a real gateway is wired.
+  providerRef String?
+  paidBy      String?
+  refunds     Refund[]
+  createdAt   DateTime        @default(now())
+  @@index([tenantId, branchId])
+  @@index([tenantId, invoiceId])
+}
+
+model Refund {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id])
+  branchId    String
+  branch      Branch   @relation(fields: [branchId], references: [id])
+  paymentId   String
+  payment     Payment  @relation(fields: [paymentId], references: [id])
+  invoiceId   String
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id])
+  amountSar   Int
+  reason      String
+  actor       String
+  createdAt   DateTime @default(now())
+  @@index([tenantId, invoiceId])
+}
+
+// ---- Slice 2: Campaigns ----
+// Campaigns go ONLY to patients with marketingConsent=true and no opt-out.
+// Default scope is one branch; an "all branches" campaign is separate
+// campaigns per branch (owner-only, each branch sees only its own results).
+model CampaignTemplate {
+  id           String           @id @default(cuid())
+  tenantId     String
+  tenant       Tenant           @relation(fields: [tenantId], references: [id])
+  name         String
+  category     TemplateCategory @default(MARKETING)
+  language     String           @default("ar-SA")
+  body         String
+  // Meta-approved WhatsApp template. A MARKETING campaign cannot be sent
+  // until metaApproved=true (approval happens in Meta, outside this app).
+  metaApproved Boolean          @default(false)
+  campaigns    Campaign[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  @@index([tenantId])
+}
+
+model Campaign {
+  id          String         @id @default(cuid())
+  tenantId    String
+  tenant      Tenant         @relation(fields: [tenantId], references: [id])
+  branchId    String
+  branch      Branch         @relation(fields: [branchId], references: [id])
+  templateId  String
+  template    CampaignTemplate @relation(fields: [templateId], references: [id])
+  name        String
+  status      CampaignStatus @default(DRAFT)
+  scheduledAt DateTime?
+  segment     AudienceSegment?
+  events      CampaignEvent[]
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  @@index([tenantId, branchId])
+  @@index([tenantId, status])
+}
+
+model AudienceSegment {
+  id            String   @id @default(cuid())
+  tenantId      String
+  campaignId    String   @unique
+  campaign      Campaign @relation(fields: [campaignId], references: [id])
+  specialty     String?
+  doctorId      String?
+  serviceId     String?
+  city          String?
+  language      String?
+  // Last visit window: only patients whose lastVisitAt falls in it.
+  lastVisitFrom DateTime?
+  lastVisitTo   DateTime?
+  createdAt     DateTime @default(now())
+  @@index([tenantId, campaignId])
+}
+
+model CampaignEvent {
+  id          String           @id @default(cuid())
+  tenantId    String
+  tenant      Tenant           @relation(fields: [tenantId], references: [id])
+  campaignId  String
+  campaign    Campaign         @relation(fields: [campaignId], references: [id])
+  patientId   String
+  patient     Patient          @relation(fields: [patientId], references: [id])
+  type        CampaignEventType
+  // WhatsApp cost estimate per message is ~0.22 SAR (marketing rate);
+  // recorded here in milli-SAR (216 = 0.216 SAR) so money stays integer.
+  costMilliSar Int             @default(216)
+  createdAt   DateTime         @default(now())
+  @@index([tenantId, campaignId])
+  @@index([tenantId, campaignId, type])
+}
+
+// ---- Slice 2: Reminders ----
+// One row per scheduled reminder. BullMQ jobs mirror these rows; the row
+// is the audit trail (WhatsApp API itself is NOT wired yet — stub).
+model AppointmentReminder {
+  id            String         @id @default(cuid())
+  tenantId      String
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  appointmentId String
+  appointment   Appointment    @relation(fields: [appointmentId], references: [id])
+  type          ReminderType
+  scheduledFor  DateTime
+  status        ReminderStatus @default(PENDING)
+  sentAt        DateTime?
+  // WhatsApp template used (utility). One-tap reschedule/cancel in the message.
+  template      String         @default("appointment_reminder")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  @@unique([appointmentId, type])
+  @@index([tenantId, scheduledFor, status])
+}

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { api, type Appointment } from '@/lib/api';
-import { bookingFormSchema, type BookingForm } from '@/lib/schemas';
+import { bookingFormSchema, normalizeDatetimeLocal, type BookingForm } from '@/lib/schemas';
 import { t } from '@/lib/i18n';
 
 // Bookings: calendar (day list) + list + accept / reject / cancel /
@@ -39,15 +39,15 @@ export default function BookingsPage() {
       {isLoading ? <p>{t('common.loading')}</p> : todays.length === 0 ? <p>{t('booking.empty')}</p> : (
         <ul>{todays.map((b: Appointment) => (
           <li key={b.id}>
-            <strong>{b.patient.name}</strong> — {b.doctor.name} ({b.doctor.specialty}) — {b.service.name} — {b.service.priceSar} ر.س — {new Date(b.startsAt).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })} — {b.status} — {b.sourceChannel}
+            <strong>{b.patient.name}</strong> — {b.doctor.name} ({b.doctor.specialty}) — {b.service.name} — {b.service.priceSar} {t('common.currency_sar')} — {new Date(b.startsAt).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })} — {b.status} — {b.sourceChannel}
             {ACTIONS.map(({ action, label }) => (
-              <button key={action} onClick={() => act.mutate({ id: b.id, action, body: action === 'reject' || action === 'cancel' ? { reason: 'staff decision', ...(action === 'cancel' ? { cancelledBy: 'CLINIC' } : {}) } : {} })}>{t(label)}</button>
+              <button key={action} onClick={() => act.mutate({ id: b.id, action, body: action === 'reject' || action === 'cancel' ? { reason: t('booking.reason_staff'), ...(action === 'cancel' ? { cancelledBy: 'CLINIC' } : {}) } : {} })}>{t(label)}</button>
             ))}
           </li>))}</ul>
       )}
       <section>
         <h2>{t('booking.new')}</h2>
-        <form onSubmit={form.handleSubmit((v) => create.mutate({ ...v, startsAt: new Date(v.startsAt).toISOString() }))}>
+        <form onSubmit={form.handleSubmit((v) => create.mutate({ ...v, startsAt: normalizeDatetimeLocal(v.startsAt) }))}>
           <input {...form.register('doctorId')} placeholder={t('booking.doctor_id')} />
           <input {...form.register('serviceId')} placeholder={t('booking.service_id')} />
           <input {...form.register('patientId')} placeholder={t('booking.patient_id')} />

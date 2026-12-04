@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import './globals.css';
 import { ThemeProvider } from '@/components/theme-provider';
+import { ThemeToggle } from '@/components/theme-toggle';
 import { QueryProvider } from '@/lib/query';
 import { defaultLocale, isRtl } from '@/lib/i18n';
 
@@ -10,6 +12,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang={locale} dir={isRtl(locale) ? 'rtl' : 'ltr'} suppressHydrationWarning>
       <body>
         <ThemeProvider>
+          <header>
+            <ThemeToggle />
+          </header>
           <QueryProvider>{children}</QueryProvider>
         </ThemeProvider>
       </body>

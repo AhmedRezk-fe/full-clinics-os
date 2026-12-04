@@ -1,0 +1,67 @@
+-- Slice 2: Billing + Campaigns + Reminders.
+-- NOT verified by running `prisma migrate dev` in the sandbox:
+-- `prisma generate` cannot download engines here (TLS ECONNRESET).
+-- Run `npx prisma generate && npx prisma migrate dev` on a normal machine.
+-- Hand-written from schema.prisma; enums + tables + indexes match it.
+CREATE TYPE "InvoiceStatus" AS ENUM ('DRAFT','ISSUED','PAID','PARTIALLY_PAID','OVERDUE','REFUNDED');
+CREATE TYPE "PaymentMethod" AS ENUM ('CASH','MADA','VISA','MASTERCARD','APPLE_PAY','STC_PAY');
+CREATE TYPE "PaymentProvider" AS ENUM ('MOYASAR','TAP','STUB');
+CREATE TYPE "CampaignStatus" AS ENUM ('DRAFT','APPROVED','SCHEDULED','SENDING','SENT','COMPLETED','CANCELLED');
+CREATE TYPE "TemplateCategory" AS ENUM ('MARKETING','UTILITY');
+CREATE TYPE "CampaignEventType" AS ENUM ('SENT','DELIVERED','READ','REPLIED','BOOKED','FAILED');
+CREATE TYPE "ReminderType" AS ENUM ('REMINDER_24H','REMINDER_2H','NO_SHOW_RECOVERY');
+CREATE TYPE "ReminderStatus" AS ENUM ('PENDING','SENT','FAILED','CANCELLED');
+ALTER TABLE "Patient" ADD COLUMN "city" TEXT;
+ALTER TABLE "Patient" ADD COLUMN "marketingConsent" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "Patient" ADD COLUMN "marketingOptOutAt" TIMESTAMP(3);
+ALTER TABLE "Patient" ADD COLUMN "lastVisitAt" TIMESTAMP(3);
+CREATE TABLE "Invoice" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "branchId" TEXT NOT NULL, "appointmentId" TEXT, "patientId" TEXT NOT NULL, "number" TEXT NOT NULL, "subtotalSar" INTEGER NOT NULL, "vatSar" INTEGER NOT NULL, "totalSar" INTEGER NOT NULL, "status" "InvoiceStatus" NOT NULL DEFAULT 'DRAFT', "sellerName" TEXT NOT NULL, "sellerVatNumber" TEXT, "buyerName" TEXT, "zatcaQr" TEXT, "paymentLinkToken" TEXT, "issuedAt" TIMESTAMP(3), "dueAt" TIMESTAMP(3), "paidAt" TIMESTAMP(3), "notes" TEXT, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL, CONSTRAINT "Invoice_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "InvoiceLine" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "invoiceId" TEXT NOT NULL, "description" TEXT NOT NULL, "quantity" INTEGER NOT NULL DEFAULT 1, "unitPriceSar" INTEGER NOT NULL, "amountSar" INTEGER NOT NULL, CONSTRAINT "InvoiceLine_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "Payment" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "branchId" TEXT NOT NULL, "invoiceId" TEXT NOT NULL, "method" "PaymentMethod" NOT NULL, "provider" "PaymentProvider" NOT NULL DEFAULT 'STUB', "amountSar" INTEGER NOT NULL, "providerRef" TEXT, "paidBy" TEXT, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "Payment_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "Refund" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "branchId" TEXT NOT NULL, "paymentId" TEXT NOT NULL, "invoiceId" TEXT NOT NULL, "amountSar" INTEGER NOT NULL, "reason" TEXT NOT NULL, "actor" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "Refund_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "CampaignTemplate" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "name" TEXT NOT NULL, "category" "TemplateCategory" NOT NULL DEFAULT 'MARKETING', "language" TEXT NOT NULL DEFAULT 'ar-SA', "body" TEXT NOT NULL, "metaApproved" BOOLEAN NOT NULL DEFAULT false, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL, CONSTRAINT "CampaignTemplate_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "Campaign" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "branchId" TEXT NOT NULL, "templateId" TEXT NOT NULL, "name" TEXT NOT NULL, "status" "CampaignStatus" NOT NULL DEFAULT 'DRAFT', "scheduledAt" TIMESTAMP(3), "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL, CONSTRAINT "Campaign_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "AudienceSegment" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "campaignId" TEXT NOT NULL, "specialty" TEXT, "doctorId" TEXT, "serviceId" TEXT, "city" TEXT, "language" TEXT, "lastVisitFrom" TIMESTAMP(3), "lastVisitTo" TIMESTAMP(3), "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "AudienceSegment_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "CampaignEvent" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "campaignId" TEXT NOT NULL, "patientId" TEXT NOT NULL, "type" "CampaignEventType" NOT NULL, "costMilliSar" INTEGER NOT NULL DEFAULT 216, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "CampaignEvent_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "AppointmentReminder" ("id" TEXT NOT NULL, "tenantId" TEXT NOT NULL, "appointmentId" TEXT NOT NULL, "type" "ReminderType" NOT NULL, "scheduledFor" TIMESTAMP(3) NOT NULL, "status" "ReminderStatus" NOT NULL DEFAULT 'PENDING', "sentAt" TIMESTAMP(3), "template" TEXT NOT NULL DEFAULT 'appointment_reminder', "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL, CONSTRAINT "AppointmentReminder_pkey" PRIMARY KEY ("id"));
+CREATE UNIQUE INDEX "Invoice_paymentLinkToken_key" ON "Invoice"("paymentLinkToken");
+CREATE UNIQUE INDEX "Invoice_branchId_number_key" ON "Invoice"("branchId", "number");
+CREATE UNIQUE INDEX "AudienceSegment_campaignId_key" ON "AudienceSegment"("campaignId");
+CREATE UNIQUE INDEX "AppointmentReminder_appointmentId_type_key" ON "AppointmentReminder"("appointmentId", "type");
+CREATE INDEX "Patient_tenantId_marketingConsent_idx" ON "Patient"("tenantId", "marketingConsent");
+CREATE INDEX "Invoice_tenantId_branchId_idx" ON "Invoice"("tenantId", "branchId");
+CREATE INDEX "Invoice_tenantId_patientId_idx" ON "Invoice"("tenantId", "patientId");
+CREATE INDEX "Invoice_tenantId_status_idx" ON "Invoice"("tenantId", "status");
+CREATE INDEX "InvoiceLine_tenantId_invoiceId_idx" ON "InvoiceLine"("tenantId", "invoiceId");
+CREATE INDEX "Payment_tenantId_branchId_idx" ON "Payment"("tenantId", "branchId");
+CREATE INDEX "Payment_tenantId_invoiceId_idx" ON "Payment"("tenantId", "invoiceId");
+CREATE INDEX "Refund_tenantId_invoiceId_idx" ON "Refund"("tenantId", "invoiceId");
+CREATE INDEX "CampaignTemplate_tenantId_idx" ON "CampaignTemplate"("tenantId");
+CREATE INDEX "Campaign_tenantId_branchId_idx" ON "Campaign"("tenantId", "branchId");
+CREATE INDEX "Campaign_tenantId_status_idx" ON "Campaign"("tenantId", "status");
+CREATE INDEX "AudienceSegment_tenantId_campaignId_idx" ON "AudienceSegment"("tenantId", "campaignId");
+CREATE INDEX "CampaignEvent_tenantId_campaignId_idx" ON "CampaignEvent"("tenantId", "campaignId");
+CREATE INDEX "CampaignEvent_tenantId_campaignId_type_idx" ON "CampaignEvent"("tenantId", "campaignId", "type");
+CREATE INDEX "AppointmentReminder_tenantId_scheduledFor_status_idx" ON "AppointmentReminder"("tenantId", "scheduledFor", "status");
+ALTER TABLE "Invoice" ADD CONSTRAINT "Invoice_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Invoice" ADD CONSTRAINT "Invoice_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Invoice" ADD CONSTRAINT "Invoice_appointmentId_fkey" FOREIGN KEY ("appointmentId") REFERENCES "Appointment"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "Invoice" ADD CONSTRAINT "Invoice_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "InvoiceLine" ADD CONSTRAINT "InvoiceLine_invoiceId_fkey" FOREIGN KEY ("invoiceId") REFERENCES "Invoice"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Payment" ADD CONSTRAINT "Payment_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Payment" ADD CONSTRAINT "Payment_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Payment" ADD CONSTRAINT "Payment_invoiceId_fkey" FOREIGN KEY ("invoiceId") REFERENCES "Invoice"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Refund" ADD CONSTRAINT "Refund_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Refund" ADD CONSTRAINT "Refund_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Refund" ADD CONSTRAINT "Refund_paymentId_fkey" FOREIGN KEY ("paymentId") REFERENCES "Payment"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Refund" ADD CONSTRAINT "Refund_invoiceId_fkey" FOREIGN KEY ("invoiceId") REFERENCES "Invoice"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "CampaignTemplate" ADD CONSTRAINT "CampaignTemplate_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Campaign" ADD CONSTRAINT "Campaign_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Campaign" ADD CONSTRAINT "Campaign_branchId_fkey" FOREIGN KEY ("branchId") REFERENCES "Branch"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "Campaign" ADD CONSTRAINT "Campaign_templateId_fkey" FOREIGN KEY ("templateId") REFERENCES "CampaignTemplate"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "AudienceSegment" ADD CONSTRAINT "AudienceSegment_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "Campaign"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "CampaignEvent" ADD CONSTRAINT "CampaignEvent_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "CampaignEvent" ADD CONSTRAINT "CampaignEvent_campaignId_fkey" FOREIGN KEY ("campaignId") REFERENCES "Campaign"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "CampaignEvent" ADD CONSTRAINT "CampaignEvent_patientId_fkey" FOREIGN KEY ("patientId") REFERENCES "Patient"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "AppointmentReminder" ADD CONSTRAINT "AppointmentReminder_tenantId_fkey" FOREIGN KEY ("tenantId") REFERENCES "Tenant"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "AppointmentReminder" ADD CONSTRAINT "AppointmentReminder_appointmentId_fkey" FOREIGN KEY ("appointmentId") REFERENCES "Appointment"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

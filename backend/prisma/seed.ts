@@ -21,7 +21,31 @@ async function main() {
       { tenantId: tenant.id, branchId: branch.id, doctorId: drOmar.id, name: 'تقويم — جلسة متابعة', durationMin: 30, priceSar: 300 },
     ],
   });
-  console.log(`seeded tenant=${tenant.slug} branch=${branch.id}`);
+  // Slice 2 demo: one consented patient, one appointment, one issued invoice,
+  // one approved campaign template + draft recall campaign.
+  const patient = await prisma.patient.create({
+    data: { tenantId: tenant.id, branchId: branch.id, name: 'مريض تجريبي', phone: '+966500000001', locale: 'ar-SA', city: 'الرياض', marketingConsent: true, lastVisitAt: new Date('2026-11-15T10:00:00Z') },
+  });
+  const service = await prisma.service.findFirst({ where: { tenantId: tenant.id, name: 'كشف عام' } });
+  const appointment = await prisma.appointment.create({
+    data: { tenantId: tenant.id, branchId: branch.id, doctorId: drSara.id, serviceId: service!.id, patientId: patient.id, startsAt: new Date('2026-12-10T10:00:00Z'), endsAt: new Date('2026-12-10T10:30:00Z'), status: 'DOCTOR_ACCEPTED', sourceChannel: 'WHATSAPP' },
+  });
+  await prisma.invoice.create({
+    data: {
+      tenantId: tenant.id, branchId: branch.id, appointmentId: appointment.id, patientId: patient.id,
+      number: 'INV-RUH-0001', subtotalSar: 200, vatSar: 30, totalSar: 230, status: 'ISSUED',
+      sellerName: 'عيادة النور لطب الأسنان', sellerVatNumber: '300000000000003', buyerName: patient.name, issuedAt: new Date(),
+      zatcaQr: 'PENDING_ZATCA_CLEARANCE',
+      lines: { create: [{ tenantId: tenant.id, description: 'كشف عام', quantity: 1, unitPriceSar: 200, amountSar: 200 }] },
+    },
+  });
+  const template = await prisma.campaignTemplate.create({
+    data: { tenantId: tenant.id, name: 'تذكير متابعة 6 شهور', category: 'MARKETING', language: 'ar-SA', body: 'أهلاً {{name}}، مر 6 شهور على آخر زيارة — احجز متابعتك في عيادة النور.', metaApproved: true },
+  });
+  await prisma.campaign.create({
+    data: { tenantId: tenant.id, branchId: branch.id, templateId: template.id, name: 'حملة متابعة 6 شهور — ديسمبر', status: 'DRAFT', segment: { create: { tenantId: tenant.id, city: 'الرياض' } } },
+  });
+  console.log(`seeded tenant=${tenant.slug} branch=${branch.id} patient=${patient.id} appointment=${appointment.id}`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); }).finally(() => prisma.$disconnect());

@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 // Pure helpers — unit-tested without a DB (see booking.service.spec.ts).
@@ -14,7 +14,33 @@ export function tenantScope(tenantId: string, branchId?: string) {
   return branchId ? { tenantId, branchId } : { tenantId };
 }
 
-const ACTIVE = ['PENDING', 'DOCTOR_ACCEPTED', 'CHECKED_IN'] as const;
+// Statuses that BLOCK a slot. RESCHEDULED is included defensively: legacy
+// rows may still carry it (audit fix — reschedule() used to set it, which
+// made the new slot look free to create()/availability()).
+export const ACTIVE_STATUSES = ['PENDING', 'DOCTOR_ACCEPTED', 'CHECKED_IN', 'RESCHEDULED'] as const;
+export type AppointmentStatusLike = 'PENDING' | 'DOCTOR_ACCEPTED' | 'DOCTOR_REJECTED' | 'CANCELLED' | 'RESCHEDULED' | 'CHECKED_IN' | 'NO_SHOW' | 'COMPLETED';
+export interface BlockingAppointment extends Slot { status: string }
+export function isSlotBlocked(existing: BlockingAppointment[], start: Date, end: Date): boolean {
+  return hasConflict(existing.filter((a) => (ACTIVE_STATUSES as readonly string[]).includes(a.status)), start, end);
+}
+
+// State machine (audit fix): not every transition is legal. Accepting a
+// cancelled appointment, completing a pending one, etc. are rejected (422).
+export const ALLOWED_TRANSITIONS: Record<AppointmentStatusLike, AppointmentStatusLike[]> = {
+  PENDING: ['DOCTOR_ACCEPTED', 'DOCTOR_REJECTED', 'CANCELLED'],
+  DOCTOR_ACCEPTED: ['CHECKED_IN', 'CANCELLED'],
+  DOCTOR_REJECTED: [],
+  CANCELLED: [],
+  RESCHEDULED: ['DOCTOR_ACCEPTED', 'CHECKED_IN', 'CANCELLED'],
+  CHECKED_IN: ['COMPLETED', 'NO_SHOW', 'CANCELLED'],
+  NO_SHOW: [],
+  COMPLETED: [],
+};
+export function canTransition(from: string, to: string): boolean {
+  return (ALLOWED_TRANSITIONS[from as AppointmentStatusLike] ?? []).includes(to as AppointmentStatusLike);
+}
+
+const ACTIVE = ACTIVE_STATUSES;
 
 @Injectable()
 export class BookingService {
@@ -73,6 +99,9 @@ export class BookingService {
 
   private async transition(tenantId: string, id: string, to: never, actor: string, reason?: string, extra: Record<string, unknown> = {}) {
     const appt = await this.mustOwn(tenantId, id);
+    if (!canTransition(appt.status as string, to as string)) {
+      throw new UnprocessableEntityException(`cannot move appointment from ${appt.status} to ${to}`);
+    }
     const updated = await this.prisma.appointment.update({ where: { id }, data: { status: to, ...extra } });
     await this.history(tenantId, id, appt.status as never, to, actor, reason);
     return updated;
@@ -92,13 +121,21 @@ export class BookingService {
 
   async reschedule(id: string, tenantId: string, actor: string, startsAt: string, reason: string) {
     const appt = await this.mustOwn(tenantId, id);
+    // Only live appointments can move. The status is KEPT (audit fix):
+    // setting RESCHEDULED used to make the new slot look free, because
+    // RESCHEDULED was not in the blocking set — a double-booking hole.
+    // The old time is preserved in the history entry instead.
+    if (!['PENDING', 'DOCTOR_ACCEPTED', 'RESCHEDULED'].includes(appt.status as string)) {
+      throw new UnprocessableEntityException(`cannot reschedule appointment in status ${appt.status}`);
+    }
     const service = await this.prisma.service.findFirst({ where: { id: appt.serviceId, tenantId } });
     const start = new Date(startsAt);
     const end = new Date(start.getTime() + (service?.durationMin ?? 30) * 60000);
     const busy = await this.prisma.appointment.findMany({ where: { tenantId, doctorId: appt.doctorId, status: { in: [...ACTIVE] }, id: { not: id } } });
     if (hasConflict(busy, start, end)) throw new ConflictException('doctor is already booked at this time');
-    const updated = await this.prisma.appointment.update({ where: { id }, data: { startsAt: start, endsAt: end, status: 'RESCHEDULED' } });
-    await this.history(tenantId, id, appt.status as never, 'RESCHEDULED' as never, actor, reason);
+    const oldStartsAt = appt.startsAt;
+    const updated = await this.prisma.appointment.update({ where: { id }, data: { startsAt: start, endsAt: end } });
+    await this.history(tenantId, id, appt.status as never, appt.status as never, actor, `rescheduled from ${oldStartsAt.toISOString()} to ${start.toISOString()}: ${reason}`);
     return updated;
   }
 
