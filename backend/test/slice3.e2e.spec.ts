@@ -19,6 +19,8 @@
 import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
+import { execSync } from 'child_process';
+import * as path from 'path';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -59,6 +61,24 @@ function tomorrowAt(hour: string): string {
   let commissionId = '';
 
   beforeAll(async () => {
+    // Self-bootstrapping schema: CI's Postgres service starts EMPTY (no
+    // tables) and the workflow has no migrate step yet. Apply the pending
+    // migrations here so the E2E runs with the SAME `npm test` command
+    // locally and in CI. (A `prisma migrate deploy` step in the CI backend
+    // job is the cleaner long-term home for this — see the PR body — but
+    // the suite must not depend on it.) Runs once, before the app boots.
+    try {
+      execSync('npx prisma migrate deploy', {
+        cwd: path.resolve(__dirname, '..'),
+        env: process.env,
+        timeout: 180000,
+        stdio: 'pipe',
+      });
+    } catch (e: any) {
+      const out = (e.stdout?.toString() ?? '') + (e.stderr?.toString() ?? '');
+      throw new Error(`slice3-e2e: prisma migrate deploy failed: ${out || e.message}`);
+    }
+
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication();
     app.use(cookieParser());
