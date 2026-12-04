@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_LOCALES, localeDictionaries } from '../i18n';
+import { ALL_LOCALES, localeDictionaries, resolveLocale } from '../i18n';
 
 // Global i18n completeness — the rule from the Full-Test Protocol: CI fails
 // if ANY key is missing in ANY locale. Arabic dialects spread arBase, so
@@ -39,5 +39,19 @@ describe('i18n completeness — all 6 locales', () => {
       expect(Object.keys(dict).some((k) => k.startsWith('insurance.'))).toBe(true);
       expect(Object.keys(dict).some((k) => k.startsWith('google.'))).toBe(true);
     }
+  });
+});
+
+describe('resolveLocale — cookie value to locale (R1 fix)', () => {
+  it('returns the stored locale when valid', () => {
+    expect(resolveLocale('en')).toBe('en');
+    expect(resolveLocale('ar-EG')).toBe('ar-EG');
+  });
+
+  it('falls back to the Saudi default for missing/invalid values', () => {
+    expect(resolveLocale(null)).toBe('ar-SA');
+    expect(resolveLocale(undefined)).toBe('ar-SA');
+    expect(resolveLocale('fr')).toBe('ar-SA');
+    expect(resolveLocale('')).toBe('ar-SA');
   });
 });

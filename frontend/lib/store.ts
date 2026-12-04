@@ -14,7 +14,9 @@ interface UiState {
 
 export const useUiStore = create<UiState>()((set) => ({
   themeName: 'clade-blue',
-  themeMode: 'dark',
+  // R1 redesign: LIGHT is the showcase default (the approved prototype is
+  // light-only). Dark stays fully working via the toggle.
+  themeMode: 'light',
   sidebarOpen: true,
   setTheme: (themeName, themeMode) => set({ themeName, themeMode }),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),

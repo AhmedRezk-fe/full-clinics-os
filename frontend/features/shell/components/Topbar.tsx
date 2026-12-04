@@ -1,23 +1,18 @@
-// UI only — dashboard topbar (h-14): global search (nav-jump), theme
-// toggle, language selector, notifications (REAL counts + lists — open
-// conversations and today's pending bookings), user menu with logout.
+// UI only — dashboard topbar (h-16): pill search (nav-jump), green
+// availability pill, real KPI pills (open conversations + pending bookings),
+// gradient "حجز جديد" CTA, theme toggle, language selector, notifications
+// (REAL counts + lists — open conversations and today's pending bookings),
+// user menu with logout.
+// R1 redesign (prototype): pill inputs, SVG icons, 20px dropdowns.
 'use client';
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { api, setAccessToken, tokenPayload } from '@/lib/api';
-import { ALL_LOCALES, getLocale, setLocale, t, type Locale } from '@/lib/i18n';
+import { t } from '@/lib/i18n';
 import { NAV_GROUPS } from './Sidebar';
 import { useNotifications } from '../hooks/use-notifications';
-
-const LOCALE_LABELS: Record<Locale, string> = {
-  'ar-SA': 'العربية (السعودية)',
-  'ar-SA-Hejazi': 'العربية (حجازي)',
-  'ar-EG': 'العربية (مصرية)',
-  'ar-AE': 'العربية (إماراتية)',
-  ar: 'العربية',
-  en: 'English',
-};
+import { Icon, LanguageSelector, Pill } from '@/features/ui';
 
 export function Topbar() {
   const router = useRouter();
@@ -52,11 +47,16 @@ export function Topbar() {
     router.push('/login');
   };
 
+  const initial = (user?.email ?? '؟').charAt(0).toUpperCase();
+
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-surface px-4">
-      <div className="relative w-64 max-w-full">
+    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-surface/90 px-4 backdrop-blur sm:px-6">
+      <div className="relative w-72 max-w-full">
+        <span className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden>
+          <Icon name="search" size={17} />
+        </span>
         <input
-          className="input"
+          className="input input-pill ps-10"
           value={query}
           placeholder={t('shell.search')}
           onChange={(e) => { setQuery(e.target.value); setShowSearch(true); }}
@@ -64,7 +64,7 @@ export function Topbar() {
           onBlur={() => setTimeout(() => setShowSearch(false), 150)}
         />
         {showSearch && query.trim() !== '' && (
-          <div className="absolute inset-x-0 top-11 z-20 rounded border border-border bg-surface shadow">
+          <div className="absolute inset-x-0 top-12 z-20 rounded-[20px] border border-border bg-surface p-1.5 shadow-violet">
             {searchResults.length === 0 ? (
               <p className="p-3 text-sm text-muted-foreground">{t('shell.search_empty')}</p>
             ) : (
@@ -72,7 +72,7 @@ export function Topbar() {
                 <button
                   key={r.href}
                   type="button"
-                  className="block w-full px-3 py-2 text-start text-sm hover:bg-muted"
+                  className="block w-full rounded-xl px-3 py-2 text-start text-sm hover:bg-wash"
                   onMouseDown={() => { setQuery(''); router.push(r.href); }}
                 >
                   {r.label}
@@ -82,36 +82,52 @@ export function Topbar() {
           </div>
         )}
       </div>
-      <div className="ms-auto flex items-center gap-1">
+      <div className="hidden items-center gap-2 lg:flex">
+        <Pill tone="success" dot>{t('ui.available')}</Pill>
+        <Pill tone="info">
+          <Icon name="message" size={13} />
+          <span className="ms-1" dir="ltr">{openConvs.length}</span>
+        </Pill>
+        <Pill tone="warning">
+          <Icon name="calendar" size={13} />
+          <span className="ms-1" dir="ltr">{pendingToday.length}</span>
+        </Pill>
+      </div>
+      <div className="ms-auto flex items-center gap-2">
+        <a href="/dashboard/bookings" className="btn btn-primary hidden sm:inline-flex">
+          <Icon name="plus" size={16} />
+          {t('ui.new_booking')}
+        </a>
         <ThemeToggle />
-        <select
-          className="select w-auto"
-          aria-label={t('shell.language')}
-          value={getLocale()}
-          onChange={(e) => setLocale(e.target.value as Locale)}
-        >
-          {ALL_LOCALES.map((l) => (
-            <option key={l} value={l}>{LOCALE_LABELS[l]}</option>
-          ))}
-        </select>
+        <LanguageSelector />
         <div className="relative">
-          <button type="button" className="btn btn-ghost" aria-label={t('shell.notifications')} onClick={() => { setShowBell(!showBell); setShowUser(false); }}>
-            🔔 {notifCount > 0 && <span className="badge badge-danger">{notifCount}</span>}
+          <button
+            type="button"
+            className="relative flex h-10 w-10 items-center justify-center rounded-full border border-border bg-surface text-foreground transition-colors hover:bg-wash"
+            aria-label={t('ui.notifications')}
+            onClick={() => { setShowBell(!showBell); setShowUser(false); }}
+          >
+            <Icon name="bell" size={18} />
+            {notifCount > 0 && (
+              <span className="absolute -end-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1 text-[11px] font-bold text-white" dir="ltr">
+                {notifCount}
+              </span>
+            )}
           </button>
           {showBell && (
-            <div className="absolute end-0 top-11 z-20 w-72 rounded border border-border bg-surface p-2 shadow">
-              <p className="px-2 py-1 text-sm font-bold">{t('shell.notifications')}</p>
+            <div className="absolute end-0 top-12 z-20 w-80 rounded-[20px] border border-border bg-surface p-2 shadow-violet">
+              <p className="px-2 py-1 text-sm font-bold">{t('ui.notifications')}</p>
               {notifCount === 0 ? (
-                <p className="p-2 text-sm text-muted-foreground">{t('shell.notifications_empty')}</p>
+                <p className="p-2 text-sm text-muted-foreground">{t('ui.notifications_empty')}</p>
               ) : (
                 <>
                   {pendingToday.map((b) => (
-                    <button key={b.id} type="button" className="block w-full rounded px-2 py-1 text-start text-sm hover:bg-muted" onClick={() => router.push('/dashboard/bookings')}>
+                    <button key={b.id} type="button" className="block w-full rounded-xl px-2 py-1.5 text-start text-sm hover:bg-wash" onClick={() => router.push('/dashboard/bookings')}>
                       {t('shell.pending_bookings')}: {b.patient.name} — {new Date(b.startsAt).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })}
                     </button>
                   ))}
                   {openConvs.map((c) => (
-                    <button key={c.id} type="button" className="block w-full rounded px-2 py-1 text-start text-sm hover:bg-muted" onClick={() => router.push('/dashboard/inbox')}>
+                    <button key={c.id} type="button" className="block w-full rounded-xl px-2 py-1.5 text-start text-sm hover:bg-wash" onClick={() => router.push('/dashboard/inbox')}>
                       {t('shell.open_conversations')}: {c.patient?.name ?? c.channel} ({c.channel})
                     </button>
                   ))}
@@ -121,14 +137,22 @@ export function Topbar() {
           )}
         </div>
         <div className="relative">
-          <button type="button" className="btn btn-ghost" onClick={() => { setShowUser(!showUser); setShowBell(false); }}>
-            {user?.email ?? '—'}
+          <button
+            type="button"
+            aria-label={user?.email ?? '—'}
+            onClick={() => { setShowUser(!showUser); setShowBell(false); }}
+            className="gradient-bg flex h-10 w-10 items-center justify-center rounded-full text-sm font-extrabold text-white shadow-violet"
+          >
+            {initial}
           </button>
           {showUser && (
-            <div className="absolute end-0 top-11 z-20 w-56 rounded border border-border bg-surface p-2 shadow">
+            <div className="absolute end-0 top-12 z-20 w-60 rounded-[20px] border border-border bg-surface p-2 shadow-violet">
               <p className="truncate px-2 py-1 text-sm font-bold">{user?.email ?? '—'}</p>
               <p className="px-2 py-1 text-xs text-muted-foreground">{user?.role ?? ''}</p>
-              <button type="button" className="btn btn-ghost w-full" onClick={doLogout}>{t('shell.logout')}</button>
+              <button type="button" className="btn btn-ghost w-full justify-start" onClick={doLogout}>
+                <Icon name="logout" size={16} />
+                {t('ui.logout')}
+              </button>
             </div>
           )}
         </div>

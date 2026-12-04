@@ -2,139 +2,551 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Design tokens — one set per theme, each with Light + Dark (locked rule:
-   EVERY theme has Dark + Light). Default theme is clade-blue.
-   Polish fix (4 Dec): every token used by pages/components MUST exist here
-   (border, primary-foreground, muted-foreground, ring, destructive) or the
-   class resolves to nothing. No hardcoded hex outside this file. */
+/* CLADE design tokens — R1 redesign (prototype inspection 2e7bd626).
+   Light values are the EXACT prototype root tokens; dark values are derived
+   from the same hues (see CLADE-Redesign-Implementation-Plan.md §2).
+   Tokens only — no hardcoded hex outside this file. Every theme has
+   Dark + Light. Default theme is clade-blue; light is the showcase default. */
 :root,
 [data-theme='clade-blue'] {
   --color-primary: #2563eb;
   --color-primary-foreground: #ffffff;
+  --color-violet: #7c3aed;
+  --color-blue: #2563eb;
   --color-accent: #7c3aed;
   --color-surface: #ffffff;
-  --color-background: #f8fafc;
+  --color-background: #f3f3f8;
   --color-foreground: #0f172a;
-  --color-muted: #e2e8f0;
-  --color-muted-foreground: #64748b;
-  --color-border: #e2e8f0;
-  --color-ring: #2563eb;
+  --color-ink: #0f172a;
+  --color-grey: #5b6472;
+  --color-muted: #f7f7fb;
+  --color-muted-foreground: #5b6472;
+  --color-border: #e8e8f0;
+  --color-ring: #7c3aed;
   --color-destructive: #dc2626;
+  --color-wash: #f7f7fb;
+  --color-lav: #f5f3ff;
+  --color-lav2: #ede9fe;
+  --color-pink-wash: #fdf2f8;
+  --color-pink: #db2777;
+  --color-navy: #0b1226;
+  --color-blue-wash: #eff6ff;
+  --color-success: #16a34a;
+  --color-success-bg: #dcfce7;
+  --color-warning: #d97706;
+  --color-warning-bg: #fef3c7;
+  --gradient-primary: linear-gradient(135deg, #7c3aed 0%, #2563eb 100%);
+  --shadow-soft: 0 8px 30px rgba(15, 23, 42, 0.06);
+  --shadow-violet: 0 20px 50px rgba(124, 58, 237, 0.12);
+  --radius-card: 20px;
+  /* Design-language tokens — R1, from CLADE-New-Slice-Division.md §4
+     (Spotify motion/hover, Wittify visual, Charts). Theme-independent
+     values live here on :root; glass tints are per-theme below. */
+  /* Motion: dashboard hover 150–250ms ease-out, NO bounce/rotation/
+     parallax/lift in the dashboard. Marketing is slow + cinematic
+     (pinned hero, stacking cards, count-up) — R3 applies these tokens. */
+  --motion-fast: 150ms ease-out;
+  --motion-hover: 200ms ease-out;
+  --motion-slow: 250ms ease-out;
+  --motion-marketing: 700ms ease-out;
+  --motion-scale-btn: 1.02;
+  /* Radii/gaps: cards 16–24px, small surfaces 8–16px, grids gap 8px. */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --gap-grid: 8px;
+  /* Icons: thin line, 16–24px controls, 48px feature icons. */
+  --icon-rest: #94a3b8;
+  --icon-hover: #0f172a;
+  /* Charts: area = light-blue fill + dark-blue line, 2nd series green;
+     delta colour = good/bad, never the sign alone; % for counts/time,
+     pts for rates; always paired with the previous value. */
+  --chart-line: #2563eb;
+  --chart-line-2: #16a34a;
+  --chart-area: rgba(37, 99, 235, 0.12);
+  --chart-grid: #e8e8f0;
+  --chart-good: #16a34a;
+  --chart-bad: #dc2626;
+  /* Glass (light): translucent panel + blur + light border + soft shadow.
+     Floating/overlay cards over media ONLY — main panels stay solid. */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.6);
+  --glass-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+  --glass-blur: 16px;
 }
 .dark,
 [data-theme='clade-blue'].dark {
   --color-primary: #60a5fa;
   --color-primary-foreground: #0f172a;
+  --color-violet: #a78bfa;
+  --color-blue: #60a5fa;
   --color-accent: #a78bfa;
   --color-surface: #1e293b;
   --color-background: #0f172a;
   --color-foreground: #f1f5f9;
-  --color-muted: #334155;
+  --color-ink: #f1f5f9;
+  --color-grey: #cbd5e1;
+  --color-muted: #16213a;
   --color-muted-foreground: #94a3b8;
   --color-border: #334155;
-  --color-ring: #60a5fa;
+  --color-ring: #a78bfa;
   --color-destructive: #f87171;
+  --color-wash: #16213a;
+  --color-lav: #2a2440;
+  --color-lav2: #312e81;
+  --color-pink-wash: #2e1b26;
+  --color-pink: #f472b6;
+  --color-navy: #0b1226;
+  --color-blue-wash: #172554;
+  --color-success: #4ade80;
+  --color-success-bg: #14532d;
+  --color-warning: #fbbf24;
+  --color-warning-bg: #451a03;
+  --gradient-primary: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+  --shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.4);
+  --shadow-violet: 0 20px 50px rgba(0, 0, 0, 0.5);
+  --radius-card: 20px;
+  /* Dark: icon rest grey is Spotify's #b3b3b3 → white on hover. */
+  --icon-rest: #b3b3b3;
+  --icon-hover: #ffffff;
+  --chart-line: #60a5fa;
+  --chart-line-2: #4ade80;
+  --chart-area: rgba(96, 165, 250, 0.14);
+  --chart-grid: #334155;
+  --chart-good: #4ade80;
+  --chart-bad: #f87171;
+  --glass-bg: rgba(15, 23, 42, 0.6);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 }
+/* clinical-green theme — kept as-is from before R1 (out of scope). */
 [data-theme='clinical-green'] {
   --color-primary: #059669;
   --color-primary-foreground: #ffffff;
+  --color-violet: #7c3aed;
+  --color-blue: #2563eb;
   --color-accent: #0d9488;
   --color-surface: #ffffff;
   --color-background: #f0fdf4;
   --color-foreground: #064e3b;
+  --color-ink: #064e3b;
+  --color-grey: #6b7280;
   --color-muted: #dcfce7;
   --color-muted-foreground: #6b7280;
   --color-border: #bbf7d0;
   --color-ring: #059669;
   --color-destructive: #dc2626;
+  --color-wash: #f0fdf4;
+  --color-lav: #f5f3ff;
+  --color-lav2: #ede9fe;
+  --color-pink-wash: #fdf2f8;
+  --color-pink: #db2777;
+  --color-navy: #0b1226;
+  --color-blue-wash: #eff6ff;
+  --color-success: #16a34a;
+  --color-success-bg: #dcfce7;
+  --color-warning: #d97706;
+  --color-warning-bg: #fef3c7;
+  --gradient-primary: linear-gradient(135deg, #7c3aed 0%, #2563eb 100%);
+  --shadow-soft: 0 8px 30px rgba(15, 23, 42, 0.06);
+  --shadow-violet: 0 20px 50px rgba(124, 58, 237, 0.12);
+  --radius-card: 20px;
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.6);
+  --glass-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+  --glass-blur: 16px;
 }
 [data-theme='clinical-green'].dark {
   --color-primary: #34d399;
   --color-primary-foreground: #022c22;
+  --color-violet: #a78bfa;
+  --color-blue: #60a5fa;
   --color-accent: #2dd4bf;
   --color-surface: #064e3b;
   --color-background: #022c22;
   --color-foreground: #ecfdf5;
+  --color-ink: #ecfdf5;
+  --color-grey: #a7f3d0;
   --color-muted: #065f46;
   --color-muted-foreground: #a7f3d0;
   --color-border: #065f46;
   --color-ring: #34d399;
   --color-destructive: #f87171;
+  --color-wash: #065f46;
+  --color-lav: #2a2440;
+  --color-lav2: #312e81;
+  --color-pink-wash: #2e1b26;
+  --color-pink: #f472b6;
+  --color-navy: #0b1226;
+  --color-blue-wash: #172554;
+  --color-success: #4ade80;
+  --color-success-bg: #14532d;
+  --color-warning: #fbbf24;
+  --color-warning-bg: #451a03;
+  --gradient-primary: linear-gradient(135deg, #8b5cf6 0%, #3b82f6 100%);
+  --shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.4);
+  --shadow-violet: 0 20px 50px rgba(0, 0, 0, 0.5);
+  --radius-card: 20px;
+  --glass-bg: rgba(15, 23, 42, 0.6);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+
+@keyframes clade-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
 }
 
 body {
   background: var(--color-background);
   color: var(--color-foreground);
-  font-family: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  font-family: var(--font-plex, 'IBM Plex Sans Arabic'), 'IBM Plex Sans Arabic', system-ui, sans-serif;
 }
 
 /* Base component styles — token-driven, no hardcoded colors.
-   Buttons/inputs were raw browser defaults before this layer. */
+   R1: pill buttons (gradient primary), 20px cards, tinted washes,
+   status pills, eyebrow + gradient-text utilities. */
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-1 rounded px-3 py-2 text-sm font-medium transition-colors;
-    @apply border border-border bg-surface text-foreground hover:bg-muted;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 2.75rem;
+    padding-inline: 1.25rem;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--color-foreground);
+    font-size: 0.875rem;
+    font-weight: 600;
+    transition: transform var(--motion-hover), box-shadow var(--motion-hover), filter var(--motion-hover), background var(--motion-hover);
+  }
+  /* Spotify hover rule (§4): brighten + scale 1.02–1.03× ONLY — no lift,
+     no colour change, no rotation. */
+  .btn:hover {
+    transform: scale(var(--motion-scale-btn));
+    filter: brightness(1.06);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    transform: none;
+    filter: none;
+    cursor: not-allowed;
   }
   .btn-primary {
-    @apply border-transparent bg-primary text-primary-foreground hover:opacity-90;
+    border-color: transparent;
+    color: #ffffff;
+    background: var(--gradient-primary);
+    box-shadow: var(--shadow-violet);
+  }
+  .btn-primary:hover {
+    filter: brightness(1.08);
   }
   .btn-ghost {
-    @apply border-transparent bg-transparent hover:bg-muted;
+    border-color: transparent;
+    background: transparent;
+  }
+  .btn-ghost:hover {
+    background: var(--color-muted);
   }
   .btn-danger {
-    @apply border-transparent bg-destructive text-primary-foreground hover:opacity-90;
+    border-color: transparent;
+    background: var(--color-destructive);
+    color: #ffffff;
   }
   .btn-sm {
-    @apply px-2 py-1 text-xs;
+    height: 2.25rem;
+    padding-inline: 1rem;
+    font-size: 0.75rem;
+  }
+  .btn-lg {
+    height: 3rem;
+    padding-inline: 1.75rem;
+    font-size: 1rem;
   }
   .input {
-    @apply w-full rounded border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring;
+    width: 100%;
+    height: 2.75rem;
+    border-radius: 14px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    padding-inline: 1rem;
+    font-size: 0.875rem;
+    color: var(--color-foreground);
+  }
+  .input::placeholder {
+    color: var(--color-muted-foreground);
+  }
+  .input:focus {
+    outline: none;
+    border-color: var(--color-ring);
+    box-shadow: 0 0 0 3px var(--color-lav);
+  }
+  .input-pill {
+    border-radius: 999px;
+    background: var(--color-wash);
+    border-color: transparent;
   }
   .select {
-    @apply w-full rounded border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring;
+    width: 100%;
+    height: 2.75rem;
+    border-radius: 14px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    padding-inline: 0.75rem;
+    font-size: 0.875rem;
+    color: var(--color-foreground);
+  }
+  .select:focus {
+    outline: none;
+    border-color: var(--color-ring);
+    box-shadow: 0 0 0 3px var(--color-lav);
   }
   .card {
-    @apply rounded border border-border bg-surface p-4 shadow-sm;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    padding: 1.25rem;
+    box-shadow: var(--shadow-soft);
+  }
+  .card-tint-lav {
+    background: var(--color-lav);
+    border-color: transparent;
+  }
+  .card-tint-lav2 {
+    background: var(--color-lav2);
+    border-color: transparent;
+  }
+  .card-tint-pink {
+    background: var(--color-pink-wash);
+    border-color: transparent;
+  }
+  .card-tint-green {
+    background: var(--color-success-bg);
+    border-color: transparent;
+  }
+  .card-tint-amber {
+    background: var(--color-warning-bg);
+    border-color: transparent;
+  }
+  .card-tint-blue {
+    background: var(--color-blue-wash);
+    border-color: transparent;
+  }
+  .card-tint-wash {
+    background: var(--color-wash);
+    border-color: transparent;
   }
   .badge {
-    @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium;
-    @apply bg-muted text-foreground;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    border-radius: 999px;
+    padding: 0.125rem 0.625rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: var(--color-muted);
+    color: var(--color-foreground);
   }
   .badge-success {
-    @apply bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100;
+    background: var(--color-success-bg);
+    color: var(--color-success);
   }
   .badge-warning {
-    @apply bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-100;
+    background: var(--color-warning-bg);
+    color: var(--color-warning);
   }
   .badge-danger {
-    @apply bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100;
+    background: #fee2e2;
+    color: #dc2626;
+  }
+  .dark .badge-danger {
+    background: #450a0a;
+    color: #f87171;
   }
   .badge-info {
-    @apply bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-100;
+    background: var(--color-blue-wash);
+    color: var(--color-blue);
+  }
+  .badge-violet {
+    background: var(--color-lav);
+    color: var(--color-violet);
   }
   .badge-muted {
-    @apply bg-muted text-muted-foreground;
+    background: var(--color-muted);
+    color: var(--color-muted-foreground);
   }
   .table {
-    @apply w-full text-sm;
+    width: 100%;
+    font-size: 0.875rem;
   }
   .table th {
-    @apply border-b border-border px-3 py-2 text-start font-medium text-muted-foreground;
+    border-bottom: 1px solid var(--color-border);
+    padding: 0.75rem;
+    text-align: start;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--color-muted-foreground);
   }
   .table td {
-    @apply border-b border-border px-3 py-2 align-middle;
-    height: 48px;
+    border-bottom: 1px solid var(--color-border);
+    padding: 0.75rem;
+    vertical-align: middle;
+    height: 56px;
   }
   .table tr:last-child td {
-    @apply border-b-0;
+    border-bottom: 0;
   }
   .stat-card {
-    @apply card flex flex-col gap-1;
+    border-radius: var(--radius-card);
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    padding: 1.25rem;
+    box-shadow: var(--shadow-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
   }
   .skeleton {
-    @apply animate-pulse rounded bg-muted;
+    animation: clade-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    border-radius: var(--radius-card);
+    background: var(--color-muted);
   }
   .empty-state {
-    @apply flex flex-col items-center gap-2 rounded border border-dashed border-border p-8 text-center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: var(--radius-card);
+    border: 1px dashed var(--color-border);
+    padding: 2rem;
+    text-align: center;
+  }
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--color-violet);
+  }
+  .gradient-text {
+    background: var(--gradient-primary);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .gradient-bg {
+    background: var(--gradient-primary);
+  }
+
+  /* --- Design language (§4): motion / hover / glass / icons / charts --- */
+  /* Glass — deliberate CLADE glass: translucent + blur + light border +
+     soft shadow. Floating/overlay cards over media ONLY (R4 clinic site,
+     chat overlay); main panels stay solid surface. */
+  .glass {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    border-radius: var(--radius-lg);
+  }
+  /* Dashboard card hover (Spotify): flat at rest → lightens one step on
+     hover. The image/artwork inside NEVER scales, lifts or tilts. */
+  .hover-card {
+    transition: background var(--motion-hover), box-shadow var(--motion-hover);
+  }
+  .hover-card:hover {
+    background: var(--color-wash);
+    box-shadow: var(--shadow-soft);
+  }
+  /* Circular action button that appears at the artwork corner on card
+     hover (Spotify play button). Usage: wrap the card in .group and put
+     .action-fab in the artwork corner. */
+  .action-fab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 999px;
+    background: var(--gradient-primary);
+    color: #ffffff;
+    box-shadow: var(--shadow-violet);
+    opacity: 0;
+    transform: scale(0.9);
+    transition: opacity var(--motion-hover), transform var(--motion-hover);
+    pointer-events: none;
+  }
+  .group:hover .action-fab {
+    opacity: 1;
+    transform: scale(1);
+    pointer-events: auto;
+  }
+  /* Text links: grey → foreground (or green) on hover. */
+  .hover-link {
+    color: var(--color-muted-foreground);
+    transition: color var(--motion-hover);
+  }
+  .hover-link:hover {
+    color: var(--icon-hover);
+  }
+  .hover-link-green:hover {
+    color: var(--color-success);
+  }
+  /* Circular icon button: thin-line icon, rest grey → hover foreground. */
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--icon-rest);
+    transition: color var(--motion-hover), background var(--motion-hover), transform var(--motion-hover);
+  }
+  .icon-btn:hover {
+    color: var(--icon-hover);
+    background: var(--color-wash);
+    transform: scale(var(--motion-scale-btn));
+  }
+  /* Bento grid: 3-col, 8px gaps (Spotify) / 16–24px card radii (Wittify). */
+  .bento-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--gap-grid);
+  }
+  /* Chart / KPI formatting (Charts §5, R7 applies): small grey label +
+     big bold value; delta coloured by good/bad — NEVER by sign alone —
+     and always shown with the previous value ("Previous: …"). */
+  .kpi-label {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--color-muted-foreground);
+  }
+  .kpi-value {
+    font-size: 1.625rem;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--color-foreground);
+  }
+  .delta-good {
+    color: var(--chart-good);
+    font-weight: 600;
+  }
+  .delta-bad {
+    color: var(--chart-bad);
+    font-weight: 600;
+  }
+  .chart-prev {
+    font-size: 0.75rem;
+    color: var(--color-muted-foreground);
   }
 }
