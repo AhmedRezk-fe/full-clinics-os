@@ -39,6 +39,40 @@
   --shadow-soft: 0 8px 30px rgba(15, 23, 42, 0.06);
   --shadow-violet: 0 20px 50px rgba(124, 58, 237, 0.12);
   --radius-card: 20px;
+  /* Design-language tokens — R1, from CLADE-New-Slice-Division.md §4
+     (Spotify motion/hover, Wittify visual, Charts). Theme-independent
+     values live here on :root; glass tints are per-theme below. */
+  /* Motion: dashboard hover 150–250ms ease-out, NO bounce/rotation/
+     parallax/lift in the dashboard. Marketing is slow + cinematic
+     (pinned hero, stacking cards, count-up) — R3 applies these tokens. */
+  --motion-fast: 150ms ease-out;
+  --motion-hover: 200ms ease-out;
+  --motion-slow: 250ms ease-out;
+  --motion-marketing: 700ms ease-out;
+  --motion-scale-btn: 1.02;
+  /* Radii/gaps: cards 16–24px, small surfaces 8–16px, grids gap 8px. */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --gap-grid: 8px;
+  /* Icons: thin line, 16–24px controls, 48px feature icons. */
+  --icon-rest: #94a3b8;
+  --icon-hover: #0f172a;
+  /* Charts: area = light-blue fill + dark-blue line, 2nd series green;
+     delta colour = good/bad, never the sign alone; % for counts/time,
+     pts for rates; always paired with the previous value. */
+  --chart-line: #2563eb;
+  --chart-line-2: #16a34a;
+  --chart-area: rgba(37, 99, 235, 0.12);
+  --chart-grid: #e8e8f0;
+  --chart-good: #16a34a;
+  --chart-bad: #dc2626;
+  /* Glass (light): translucent panel + blur + light border + soft shadow.
+     Floating/overlay cards over media ONLY — main panels stay solid. */
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.6);
+  --glass-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+  --glass-blur: 16px;
 }
 .dark,
 [data-theme='clade-blue'].dark {
@@ -72,6 +106,18 @@
   --shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.4);
   --shadow-violet: 0 20px 50px rgba(0, 0, 0, 0.5);
   --radius-card: 20px;
+  /* Dark: icon rest grey is Spotify's #b3b3b3 → white on hover. */
+  --icon-rest: #b3b3b3;
+  --icon-hover: #ffffff;
+  --chart-line: #60a5fa;
+  --chart-line-2: #4ade80;
+  --chart-area: rgba(96, 165, 250, 0.14);
+  --chart-grid: #334155;
+  --chart-good: #4ade80;
+  --chart-bad: #f87171;
+  --glass-bg: rgba(15, 23, 42, 0.6);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 }
 /* clinical-green theme — kept as-is from before R1 (out of scope). */
 [data-theme='clinical-green'] {
@@ -105,6 +151,10 @@
   --shadow-soft: 0 8px 30px rgba(15, 23, 42, 0.06);
   --shadow-violet: 0 20px 50px rgba(124, 58, 237, 0.12);
   --radius-card: 20px;
+  --glass-bg: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.6);
+  --glass-shadow: 0 8px 30px rgba(15, 23, 42, 0.12);
+  --glass-blur: 16px;
 }
 [data-theme='clinical-green'].dark {
   --color-primary: #34d399;
@@ -137,6 +187,9 @@
   --shadow-soft: 0 8px 30px rgba(0, 0, 0, 0.4);
   --shadow-violet: 0 20px 50px rgba(0, 0, 0, 0.5);
   --radius-card: 20px;
+  --glass-bg: rgba(15, 23, 42, 0.6);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 }
 
 @keyframes clade-pulse {
@@ -172,14 +225,18 @@ body {
     color: var(--color-foreground);
     font-size: 0.875rem;
     font-weight: 600;
-    transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, background 0.15s ease;
+    transition: transform var(--motion-hover), box-shadow var(--motion-hover), filter var(--motion-hover), background var(--motion-hover);
   }
+  /* Spotify hover rule (§4): brighten + scale 1.02–1.03× ONLY — no lift,
+     no colour change, no rotation. */
   .btn:hover {
-    transform: translateY(-1px);
+    transform: scale(var(--motion-scale-btn));
+    filter: brightness(1.06);
   }
   .btn:disabled {
     opacity: 0.5;
     transform: none;
+    filter: none;
     cursor: not-allowed;
   }
   .btn-primary {
@@ -189,7 +246,7 @@ body {
     box-shadow: var(--shadow-violet);
   }
   .btn-primary:hover {
-    opacity: 0.95;
+    filter: brightness(1.08);
   }
   .btn-ghost {
     border-color: transparent;
@@ -385,5 +442,111 @@ body {
   }
   .gradient-bg {
     background: var(--gradient-primary);
+  }
+
+  /* --- Design language (§4): motion / hover / glass / icons / charts --- */
+  /* Glass — deliberate CLADE glass: translucent + blur + light border +
+     soft shadow. Floating/overlay cards over media ONLY (R4 clinic site,
+     chat overlay); main panels stay solid surface. */
+  .glass {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(var(--glass-blur));
+    backdrop-filter: blur(var(--glass-blur));
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    border-radius: var(--radius-lg);
+  }
+  /* Dashboard card hover (Spotify): flat at rest → lightens one step on
+     hover. The image/artwork inside NEVER scales, lifts or tilts. */
+  .hover-card {
+    transition: background var(--motion-hover), box-shadow var(--motion-hover);
+  }
+  .hover-card:hover {
+    background: var(--color-wash);
+    box-shadow: var(--shadow-soft);
+  }
+  /* Circular action button that appears at the artwork corner on card
+     hover (Spotify play button). Usage: wrap the card in .group and put
+     .action-fab in the artwork corner. */
+  .action-fab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 999px;
+    background: var(--gradient-primary);
+    color: #ffffff;
+    box-shadow: var(--shadow-violet);
+    opacity: 0;
+    transform: scale(0.9);
+    transition: opacity var(--motion-hover), transform var(--motion-hover);
+    pointer-events: none;
+  }
+  .group:hover .action-fab {
+    opacity: 1;
+    transform: scale(1);
+    pointer-events: auto;
+  }
+  /* Text links: grey → foreground (or green) on hover. */
+  .hover-link {
+    color: var(--color-muted-foreground);
+    transition: color var(--motion-hover);
+  }
+  .hover-link:hover {
+    color: var(--icon-hover);
+  }
+  .hover-link-green:hover {
+    color: var(--color-success);
+  }
+  /* Circular icon button: thin-line icon, rest grey → hover foreground. */
+  .icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    color: var(--icon-rest);
+    transition: color var(--motion-hover), background var(--motion-hover), transform var(--motion-hover);
+  }
+  .icon-btn:hover {
+    color: var(--icon-hover);
+    background: var(--color-wash);
+    transform: scale(var(--motion-scale-btn));
+  }
+  /* Bento grid: 3-col, 8px gaps (Spotify) / 16–24px card radii (Wittify). */
+  .bento-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--gap-grid);
+  }
+  /* Chart / KPI formatting (Charts §5, R7 applies): small grey label +
+     big bold value; delta coloured by good/bad — NEVER by sign alone —
+     and always shown with the previous value ("Previous: …"). */
+  .kpi-label {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--color-muted-foreground);
+  }
+  .kpi-value {
+    font-size: 1.625rem;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--color-foreground);
+  }
+  .delta-good {
+    color: var(--chart-good);
+    font-weight: 600;
+  }
+  .delta-bad {
+    color: var(--chart-bad);
+    font-weight: 600;
+  }
+  .chart-prev {
+    font-size: 0.75rem;
+    color: var(--color-muted-foreground);
   }
 }

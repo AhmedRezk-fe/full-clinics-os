@@ -123,19 +123,31 @@ export function isRtl(locale: Locale): boolean {
   return locale !== 'en';
 }
 
-// Polish slice: the user's choice (Topbar selector) is persisted in
-// localStorage; changing it reloads the page so server + client render the
-// same locale. Locale-from-URL is a later slice. On the server there is no
-// localStorage, so the Saudi default (ar-SA) wins there.
+// The user's choice (Topbar selector) is persisted in TWO places that must
+// agree: localStorage (client getLocale) and a cookie (server layout reads
+// it, so <html lang/dir> matches on the first render). localStorage alone
+// cannot work: the server never sees it, so after a reload the server kept
+// rendering ar-SA (RTL) while client components rendered the stored locale
+// — English strings in an RTL layout + a hydration mismatch. The cookie is
+// the single source the server can read; localStorage stays as the fast
+// client fallback. Locale-from-URL is a later slice.
 const LOCALE_KEY = 'clade-locale';
+export const LOCALE_COOKIE = LOCALE_KEY;
+export function resolveLocale(stored: string | null | undefined): Locale {
+  return (ALL_LOCALES as string[]).includes(stored ?? '') ? (stored as Locale) : defaultLocale();
+}
 export function getLocale(): Locale {
   if (typeof window === 'undefined') return defaultLocale();
-  const stored = window.localStorage.getItem(LOCALE_KEY);
-  return (ALL_LOCALES as string[]).includes(stored ?? '') ? (stored as Locale) : defaultLocale();
+  const cookie = document.cookie
+    .split('; ')
+    .find((c) => c.startsWith(`${LOCALE_COOKIE}=`))
+    ?.slice(LOCALE_COOKIE.length + 1);
+  return resolveLocale(cookie ?? window.localStorage.getItem(LOCALE_KEY));
 }
 export function setLocale(locale: Locale): void {
   if (typeof window === 'undefined') return;
   window.localStorage.setItem(LOCALE_KEY, locale);
+  document.cookie = `${LOCALE_COOKIE}=${locale}; path=/; max-age=31536000; SameSite=Lax`;
   window.location.reload();
 }
 

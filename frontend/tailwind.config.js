@@ -45,12 +45,29 @@ module.exports = {
         sans: ['var(--font-plex)', '"IBM Plex Sans Arabic"', 'system-ui', 'sans-serif'],
       },
       borderRadius: {
-        card: '20px',
+        sm: 'var(--radius-sm)',
+        md: 'var(--radius-md)',
+        lg: 'var(--radius-lg)',
+        card: 'var(--radius-card)',
         pill: '999px',
       },
       boxShadow: {
         soft: 'var(--shadow-soft)',
         violet: 'var(--shadow-violet)',
+        glass: 'var(--glass-shadow)',
+      },
+      // Motion tokens (§4): dashboard hover 150–250ms ease-out.
+      transitionDuration: {
+        hover: '200ms',
+        fast: '150ms',
+        slow: '250ms',
+        marketing: '700ms',
+      },
+      transitionTimingFunction: {
+        'ease-out': 'ease-out',
+      },
+      backdropBlur: {
+        glass: 'var(--glass-blur)',
       },
     },
   },

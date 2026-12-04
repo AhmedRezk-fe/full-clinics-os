@@ -43,7 +43,8 @@ export function StatCard({
       )}
     </>
   );
-  const cls = 'stat-card transition-transform hover:-translate-y-0.5';
+  // §4 hover: lighten one step, no lift (Spotify no-lift rule).
+  const cls = 'stat-card hover-card';
   return href ? (
     <Link href={href} className={cls}>
       {inner}

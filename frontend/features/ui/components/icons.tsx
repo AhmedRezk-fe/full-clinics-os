@@ -52,7 +52,12 @@ const PATHS: Record<IconName, ReactNode> = {
 
 export const ICON_NAMES = Object.keys(PATHS) as IconName[];
 
-export function Icon({ name, size = 20, className }: { name: IconName; size?: number; className?: string }) {
+// Icon size scale (§4, Spotify): thin-line icons, 16–24px for controls,
+// 48px for feature icons and the circular action button. Default 20px
+// (StatCard uses 22px, Topbar controls 20px — all inside 16–24px).
+export const ICON_SIZES = { controlSm: 16, control: 20, controlLg: 24, feature: 48 } as const;
+
+export function Icon({ name, size = ICON_SIZES.control, className }: { name: IconName; size?: number; className?: string }) {
   return (
     <svg
       width={size}
