@@ -43,6 +43,41 @@ export class AuthService {
     });
   }
 
+  // Signup Step 2 (polish slice): creates a real tenant + default branch +
+  // OWNER user from the Step-2 form and issues tokens (same as login).
+  // No password yet — Argon2id lands in the Auth slice; the OWNER account is
+  // created with provider "email" and no password check until then.
+  // Slug is derived from the clinic name; a numeric suffix is added on clash.
+  async signupStep2(input: { email: string; fullName: string; phone: string; clinicName: string; specialty?: string; city: string }) {
+    if (!isValidEmail(input.email)) throw new BadRequestException('invalid email');
+    if (!input.fullName?.trim() || !input.clinicName?.trim() || !input.city?.trim()) {
+      throw new BadRequestException('fullName, clinicName and city are required');
+    }
+    const base = input.clinicName
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_]+/g, '-')
+      .replace(/[^a-z0-9\u0600-\u06FF-]/g, '')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '') || 'clinic';
+    let slug = base;
+    for (let i = 1; i < 100; i++) {
+      const clash = await this.prisma.tenant.findUnique({ where: { slug } });
+      if (!clash) break;
+      slug = `${base}-${i}`;
+    }
+    const tenant = await this.prisma.tenant.create({
+      data: { slug, name: input.clinicName.trim(), locale: 'ar-SA' },
+    });
+    const branch = await this.prisma.branch.create({
+      data: { tenantId: tenant.id, name: `الفرع الرئيسي — ${input.city.trim()}`, city: input.city.trim() },
+    });
+    const user = await this.prisma.user.create({
+      data: { tenantId: tenant.id, branchId: branch.id, email: input.email, name: input.fullName.trim(), role: 'OWNER', provider: 'email' },
+    });
+    return { ...this.tokens(user), tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name } };
+  }
+
   async login(tenantId: string, email: string) {
     if (!isValidEmail(email)) throw new BadRequestException('invalid email');
     const user = await this.prisma.user.findFirst({ where: { tenantId, email } });

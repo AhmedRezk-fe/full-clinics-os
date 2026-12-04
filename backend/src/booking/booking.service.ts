@@ -201,6 +201,20 @@ export class BookingService {
     return this.prisma.service.findMany({ where: { ...tenantScope(tenantId, branchId) }, orderBy: { name: 'asc' } });
   }
 
+  // Polish slice: one tenant-scoped directory for the dashboard dropdowns
+  // (booking form, billing form, finance branch filter, day view). No raw
+  // ids typed by hand anywhere in the UI. Only id + display fields — no
+  // patient health data, no user data.
+  async directory(tenantId: string) {
+    const [doctors, services, patients, branches] = await Promise.all([
+      this.prisma.doctor.findMany({ where: { tenantId }, select: { id: true, name: true, specialty: true, branchId: true }, orderBy: { name: 'asc' } }),
+      this.prisma.service.findMany({ where: { tenantId }, select: { id: true, name: true, priceSar: true, durationMin: true, doctorId: true, branchId: true }, orderBy: { name: 'asc' } }),
+      this.prisma.patient.findMany({ where: { tenantId }, select: { id: true, name: true, phone: true, city: true }, orderBy: { name: 'asc' } }),
+      this.prisma.branch.findMany({ where: { tenantId }, select: { id: true, name: true, city: true }, orderBy: { name: 'asc' } }),
+    ]);
+    return { doctors, services, patients, branches };
+  }
+
   async updateServiceDeposit(tenantId: string, serviceId: string, input: { depositRequired: boolean; depositAmountSar?: number | null; depositPct?: number | null; cancellationPolicy?: string | null }, role: string) {
     if (!['OWNER', 'ADMIN', 'MANAGER'].includes(role)) throw new ForbiddenException('only owner/admin/manager can set deposit rules');
     const service = await this.prisma.service.findFirst({ where: { id: serviceId, tenantId } });

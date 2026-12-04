@@ -4,7 +4,11 @@
 import { apiRequest } from '@/lib/api';
 import type { Allergy, Attachment, DayViewRow, GrowthRecord, PatientFile, Prescription, SpecialtyTemplate, TreatmentPlan, Visit } from '../types/emr.types';
 
+export interface PatientListRow { id: string; name: string; phone: string; city: string | null; lastVisitAt: string | null }
+
 export const emrApi = {
+  // Polish slice: patients list (clinical roles only, server-enforced).
+  patients: () => apiRequest<PatientListRow[]>('/emr/patients'),
   patientFile: (patientId: string) => apiRequest<PatientFile>(`/emr/patients/${patientId}/file`),
   visit: (visitId: string) => apiRequest<Visit>(`/emr/visits/${visitId}`),
   createVisit: (body: unknown) => apiRequest<Visit>('/emr/visits', { method: 'POST', body: JSON.stringify(body) }),
