@@ -19,3 +19,13 @@ export const useUiStore = create<UiState>()((set) => ({
   setTheme: (themeName, themeMode) => set({ themeName, themeMode }),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
 }));
+
+interface InboxState {
+  selectedConversationId: string | null;
+  selectConversation: (id: string | null) => void;
+}
+
+export const useInboxStore = create<InboxState>()((set) => ({
+  selectedConversationId: null,
+  selectConversation: (selectedConversationId) => set({ selectedConversationId }),
+}));
