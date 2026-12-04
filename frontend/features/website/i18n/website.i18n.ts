@@ -1,0 +1,43 @@
+// Website feature i18n — owned by this feature. Merged into the shared
+// t() dictionaries by lib/i18n.ts. Every key must exist in ar + en.
+export const websiteAr: Record<string, string> = {
+  'website.home': 'الرئيسية', 'website.doctors': 'الدكاترة', 'website.services': 'الخدمات',
+  'website.branches': 'الفروع', 'website.booking': 'الحجز', 'website.offers': 'العروض',
+  'website.faq': 'الأسئلة الشائعة', 'website.contact': 'تواصل معنا', 'website.policies': 'السياسات',
+  'website.book_now': 'احجز الآن', 'website.booked_ok': 'تم استلام طلب حجزك — هنأكده معاك قريب',
+  'website.booked_pending': 'الحجز قيد المراجعة — الدكتور لسه هيأكده',
+  'website.choose_doctor': 'اختار الدكتور', 'website.choose_service': 'اختار الخدمة',
+  'website.choose_branch': 'اختار الفرع', 'website.your_name': 'اسمك', 'website.your_phone': 'رقم موبايلك',
+  'website.date_time': 'التاريخ والوقت', 'website.address': 'العنوان', 'website.hours': 'مواعيد العمل',
+  'website.open_map': 'افتح في خرائط جوجل', 'website.install_app': 'ثبّت التطبيق',
+  'website.install_prompt': 'ثبّت موقع العيادة كتطبيق على موبايلك — من غير تحميل من المتجر',
+  'website.chat': 'الشات', 'website.profile': 'حسابي', 'website.my_bookings': 'حجوزاتي',
+  'website.not_found': 'الصفحة دي مش موجودة', 'website.doctor_profile': 'الملف الشخصي للدكتور',
+  'website.price': 'السعر', 'website.duration_min': 'دقيقة', 'website.whatsapp_us': 'كلمنا واتساب',
+  'website.offline_note': 'التطبيق بيشتغل أوفلاين للصفحات اللي فتحتها قبل كده — والحجز بيتبعت أول ما النت يرجع',
+  'website.working_hours': 'يومياً 9 صباحاً – 9 مساءً — الجمعة مغلق',
+  'website.map_note': 'الخريطة التفاعلية بتتضاف لما العيادة تحط رابط خرائط جوجل — العنوان الكامل تحت',
+  'website.services_empty': 'مفيش خدمات معروضة لسه', 'website.doctors_empty': 'مفيش دكاترة معروضين لسه',
+  'website.branches_empty': 'مفيش فروع معروضة لسه',
+};
+
+export const websiteEn: Record<string, string> = {
+  'website.home': 'Home', 'website.doctors': 'Doctors', 'website.services': 'Services',
+  'website.branches': 'Branches', 'website.booking': 'Booking', 'website.offers': 'Offers',
+  'website.faq': 'FAQ', 'website.contact': 'Contact', 'website.policies': 'Policies',
+  'website.book_now': 'Book now', 'website.booked_ok': 'Your booking request was received — we will confirm it with you soon',
+  'website.booked_pending': 'Booking is pending — the doctor still has to confirm it',
+  'website.choose_doctor': 'Choose a doctor', 'website.choose_service': 'Choose a service',
+  'website.choose_branch': 'Choose a branch', 'website.your_name': 'Your name', 'website.your_phone': 'Your mobile',
+  'website.date_time': 'Date and time', 'website.address': 'Address', 'website.hours': 'Working hours',
+  'website.open_map': 'Open in Google Maps', 'website.install_app': 'Install the app',
+  'website.install_prompt': 'Install the clinic website as an app on your phone — no store download needed',
+  'website.chat': 'Chat', 'website.profile': 'Profile', 'website.my_bookings': 'My bookings',
+  'website.not_found': 'This page does not exist', 'website.doctor_profile': 'Doctor profile',
+  'website.price': 'Price', 'website.duration_min': 'min', 'website.whatsapp_us': 'Chat on WhatsApp',
+  'website.offline_note': 'The app works offline for pages you opened before — bookings send as soon as you are back online',
+  'website.working_hours': 'Daily 9 AM – 9 PM — closed on Friday',
+  'website.map_note': 'The interactive map appears once the clinic adds its Google Maps link — the full address is below',
+  'website.services_empty': 'No services listed yet', 'website.doctors_empty': 'No doctors listed yet',
+  'website.branches_empty': 'No branches listed yet',
+};

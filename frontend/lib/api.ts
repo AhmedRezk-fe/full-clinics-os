@@ -1,11 +1,16 @@
 // API layer — TanStack Query calls this; pages never call fetch directly.
+// Feature folders (frontend/features/<feature>/api/) use the exported
+// apiRequest — the shared fetch wrapper — never their own fetch.
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001/api/v1';
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
+export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { ...init, headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) }, credentials: 'include' });
   if (!res.ok) throw new Error(`api ${res.status}: ${await res.text()}`);
   return res.json() as Promise<T>;
 }
+
+// Back-compat alias used by the legacy api object below.
+const req = apiRequest;
 
 export interface Appointment { id: string; startsAt: string; endsAt: string; status: string; sourceChannel: string; doctor: { name: string; specialty: string }; service: { name: string; priceSar: number }; patient: { name: string; phone: string } }
 export interface Conversation { id: string; channel: string; aiMode: string; status: string; patient?: { name: string; phone: string } | null }

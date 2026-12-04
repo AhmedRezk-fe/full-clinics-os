@@ -70,6 +70,10 @@ config` + `docker compose build`). A PR fails if any job fails.
 - Every feature: new branch `feature/<name>` → PR → full check (feature complete, endpoints + API working, tests passing, tenant/branch isolation verified) → squash merge.
 - See `docs/CLADE-GitHub-PR-Workflow.md`.
 
+## Architecture + Full-Test Protocol (locked rules)
+- **Feature-based architecture:** `docs/CLADE-Feature-Based-Architecture.md` — every feature in its own folder (frontend `features/<feature>/`, backend `src/features/<feature>/`, AI `app/features/<capability>/`); UI alone, logic alone, no cross-feature imports except via `index.ts`.
+- **Full-test protocol:** `docs/CLADE-Full-Test-Protocol.md` — every feature gets a full test (Frontend + Backend + AI) before its PR closes; tests must execute for real, anything not run is marked "not executed — why".
+
 ## Docs
 - Full plan: `docs/CLADE-Full-Plan-2026.md`
 - Auth: `docs/CLADE-Auth-Spec.md`

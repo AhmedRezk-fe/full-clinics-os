@@ -8,6 +8,10 @@ import { BillingModule } from './billing/billing.module';
 import { CampaignsModule } from './campaigns/campaigns.module';
 import { RemindersModule } from './reminders/reminders.module';
 import { AiModule } from './ai/ai.module';
+// Slice 3 features follow the feature-based layout:
+// backend/src/features/<feature>/ (module/controller/service/repository/dto).
+import { WebsiteModule } from './features/website/website.module';
+import { FinanceModule } from './features/finance/finance.module';
 
-@Module({ imports: [PrismaModule, AuthModule, TenantsModule, BookingModule, InboxModule, BillingModule, CampaignsModule, RemindersModule, AiModule] })
+@Module({ imports: [PrismaModule, AuthModule, TenantsModule, BookingModule, InboxModule, BillingModule, CampaignsModule, RemindersModule, AiModule, WebsiteModule, FinanceModule] })
 export class AppModule {}
