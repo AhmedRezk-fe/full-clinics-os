@@ -72,6 +72,18 @@ model Tenant {
   specialtyTemplates SpecialtyTemplate[]
   treatmentPlans TreatmentPlan[]
   growthRecords GrowthRecord[]
+  // Slice 5: QA + insurance (nphies) + Google.
+  qaForms     QaForm[]
+  qaEvaluations QaEvaluation[]
+  qaFlags     QaFlag[]
+  qaSamplingRules QaSamplingRule[]
+  coverages   PatientCoverage[]
+  eligibilityChecks EligibilityCheck[]
+  priorAuths  PriorAuthorization[]
+  claims      InsuranceClaim[]
+  googleConnections GoogleConnection[]
+  googleSyncRuns GoogleSyncRun[]
+  googleReviews GoogleReview[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -81,6 +93,11 @@ model Branch {
   tenant    Tenant   @relation(fields: [tenantId], references: [id])
   name      String
   city      String
+  // Slice 5 (Google NAP): the branch's published street address + phone.
+  // Nullable — older branches get them when the clinic fills in its
+  // Google Business Profile details.
+  address   String?
+  phone     String?
   users     User[]
   doctors   Doctor[]
   services  Service[]
@@ -104,6 +121,16 @@ model Branch {
   series    AppointmentSeries[]
   treatmentPlans TreatmentPlan[]
   growthRecords GrowthRecord[]
+  // Slice 5: QA + insurance (nphies) + Google.
+  qaEvaluations QaEvaluation[]
+  qaFlags     QaFlag[]
+  coverages   PatientCoverage[]
+  eligibilityChecks EligibilityCheck[]
+  priorAuths  PriorAuthorization[]
+  claims      InsuranceClaim[]
+  googleConnections GoogleConnection[]
+  googleSyncRuns GoogleSyncRun[]
+  googleReviews GoogleReview[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   @@index([tenantId])
@@ -333,6 +360,11 @@ model Patient {
   series       AppointmentSeries[]
   treatmentPlans TreatmentPlan[]
   growthRecords GrowthRecord[]
+  // Slice 5: insurance (nphies) coverage + checks + claims + auths.
+  coverages   PatientCoverage[]
+  eligibilityChecks EligibilityCheck[]
+  priorAuths  PriorAuthorization[]
+  claims      InsuranceClaim[]
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
   @@unique([tenantId, phone])
@@ -431,6 +463,9 @@ model Conversation {
   status           String    @default("OPEN")
   lastMessageAt    DateTime?
   messages         Message[]
+  // Slice 5: QA evaluations + flags on this conversation.
+  qaEvaluations QaEvaluation[]
+  qaFlags     QaFlag[]
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
   @@index([tenantId, branchId, status])
@@ -490,6 +525,8 @@ model Invoice {
   payments        Payment[]
   refunds         Refund[]
   incomeEntries   IncomeEntry[]
+  // Slice 5: insurance claims built from this invoice.
+  claims      InsuranceClaim[]
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
   @@unique([branchId, number])
@@ -859,6 +896,10 @@ model Visit {
   signedAt     DateTime?
   attachments  Attachment[]
   prescriptions Prescription[]
+  // Slice 5: insurance checks + claims + prior auths for this visit.
+  eligibilityChecks EligibilityCheck[]
+  priorAuths  PriorAuthorization[]
+  claims      InsuranceClaim[]
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
   @@index([tenantId, patientId])
@@ -1084,4 +1125,409 @@ model GrowthRecord {
   recordedBy  String
   createdAt   DateTime @default(now())
   @@index([tenantId, patientId, date])
+}
+
+// ---- Slice 5: Quality (QA) + Insurance (nphies) + Google ----
+// QA follows Wittify Contact Center QA (docs.wittify.ai): evaluation
+// forms with weighted criteria, sampling into a review inbox, statuses
+// Draft → Submitted → Acknowledged / Disputed → Resolved, critical
+// questions auto-fail, and an AI Judge that suggests scores + flags
+// risks — always a SUGGESTION a human confirms, never a final verdict.
+// nphies follows the official IG (portal.nphies.sa): real-time
+// eligibility request/response, prior authorization, claim lifecycle
+// (submit → validate → route → adjudicate → remittance → payment).
+// The live provider is STUBBED: no nphies credentials exist, so every
+// live call is recorded as NOT_CONNECTED and the manual flow (staff
+// records the insurer's reference + result, as the IG itself directs
+// when the electronic route fails) is the working path. NEVER fake a
+// live nphies response.
+// Google: GBP sync + Reserve with Google READINESS only. Live Reserve
+// needs Google Actions Center partner onboarding (approved scheduling
+// partner) — CLADE builds booking deep links (action links), NAP
+// consistency checks, Google-compliant service names and BookAction
+// structured data. NEVER claim live Reserve booking.
+
+enum QaCriterionKind {
+  YES_NO
+  SCALE_1_5
+}
+
+enum QaEvaluationStatus {
+  DRAFT
+  SUBMITTED
+  ACKNOWLEDGED
+  DISPUTED
+  RESOLVED
+  VOID
+}
+
+enum QaSubjectType {
+  CONVERSATION
+  CALL
+}
+
+enum QaFlagCategory {
+  SECURITY
+  HARASSMENT
+  RELIABILITY
+  UX
+  ESCALATION
+}
+
+enum QaFlagStatus {
+  OPEN
+  CONFIRMED
+  DISMISSED
+}
+
+enum EligibilityPurpose {
+  VALIDATION
+  BENEFIT
+  DISCOVERY
+}
+
+enum EligibilityStatus {
+  PENDING
+  ELIGIBLE
+  NOT_ELIGIBLE
+  ERROR
+  MANUAL
+}
+
+enum AuthStatus {
+  DRAFT
+  REQUESTED
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum ClaimStatus {
+  DRAFT
+  READY
+  SUBMITTED
+  ACKNOWLEDGED
+  APPROVED
+  PARTIALLY_APPROVED
+  REJECTED
+  PAID
+  APPEALED
+}
+
+enum GoogleConnectionStatus {
+  DISCONNECTED
+  CONNECTED_MANUAL
+  ERROR
+}
+
+enum GoogleSyncStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  NOT_CONNECTED
+}
+
+// QA evaluation form (per tenant). One default form is auto-created on
+// first use: greeting, understanding, correct booking, handover,
+// dialect/language, closing — "correct information" is critical.
+model QaForm {
+  id          String        @id @default(cuid())
+  tenantId    String
+  tenant      Tenant        @relation(fields: [tenantId], references: [id])
+  name        String
+  description String?
+  // Pass mark in percent (Wittify: score at/above pass mark, no critical
+  // failure, means Passed; scores round to one decimal).
+  passMark    Int           @default(80)
+  isDefault   Boolean       @default(false)
+  criteria    QaCriterion[]
+  evaluations QaEvaluation[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  @@index([tenantId])
+}
+
+model QaCriterion {
+  id          String          @id @default(cuid())
+  formId      String
+  form        QaForm          @relation(fields: [formId], references: [id])
+  key         String
+  label       String
+  labelEn     String?
+  kind        QaCriterionKind
+  // Weight inside the form (percentage forms weight questions, then
+  // sections — here each criterion carries its own weight).
+  weight      Int             @default(1)
+  // A failed critical question sets the whole evaluation to 0 (auto-fail).
+  isCritical  Boolean         @default(false)
+  sortOrder   Int             @default(0)
+  answers     QaAnswer[]
+  @@index([formId])
+}
+
+// One evaluation of one conversation (or one call, via subjectRef).
+// Drafts and voided evaluations never count in any score.
+model QaEvaluation {
+  id             String              @id @default(cuid())
+  tenantId       String
+  tenant         Tenant              @relation(fields: [tenantId], references: [id])
+  branchId       String
+  branch         Branch              @relation(fields: [branchId], references: [id])
+  conversationId String?
+  conversation   Conversation?       @relation(fields: [conversationId], references: [id])
+  subjectType    QaSubjectType       @default(CONVERSATION)
+  // Call id / external reference when subjectType is CALL.
+  subjectRef     String?
+  formId         String
+  form           QaForm              @relation(fields: [formId], references: [id])
+  evaluatorEmail String
+  status         QaEvaluationStatus  @default(DRAFT)
+  scorePct       Float?
+  passed         Boolean?
+  autoFailed     Boolean             @default(false)
+  notes          String?
+  answers        QaAnswer[]
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  submittedAt    DateTime?
+  @@index([tenantId, branchId, status])
+  @@index([tenantId, conversationId])
+}
+
+model QaAnswer {
+  id           String      @id @default(cuid())
+  evaluationId String
+  evaluation   QaEvaluation @relation(fields: [evaluationId], references: [id])
+  criterionId  String
+  criterion    QaCriterion @relation(fields: [criterionId], references: [id])
+  // YES_NO: 1 = yes, 0 = no. SCALE_1_5: 1..5. Null when N/A.
+  value        Int?
+  na           Boolean     @default(false)
+  comment      String?
+  @@unique([evaluationId, criterionId])
+}
+
+// AI-Judge style risk flag on a conversation (Wittify flag taxonomy).
+// source is AI_SUGGESTED (rule-based suggestion) or HUMAN.
+model QaFlag {
+  id             String         @id @default(cuid())
+  tenantId       String
+  tenant         Tenant         @relation(fields: [tenantId], references: [id])
+  branchId       String
+  branch         Branch         @relation(fields: [branchId], references: [id])
+  conversationId String?
+  conversation   Conversation?  @relation(fields: [conversationId], references: [id])
+  category       QaFlagCategory
+  flag           String
+  detail         String?
+  source         String         @default("AI_SUGGESTED")
+  status         QaFlagStatus   @default(OPEN)
+  createdAt      DateTime       @default(now())
+  @@index([tenantId, branchId, status])
+}
+
+// Sampling policy: which conversations land in the review inbox.
+model QaSamplingRule {
+  id            String   @id @default(cuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id])
+  samplePercent Int      @default(10)
+  maxPerDay     Int      @default(20)
+  // Empty = all channels.
+  channels      String[] @default([])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  @@unique([tenantId])
+}
+
+// Patient insurance coverage (one patient can hold several policies).
+model PatientCoverage {
+  id           String   @id @default(cuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  branchId     String
+  branch       Branch   @relation(fields: [branchId], references: [id])
+  patientId    String
+  patient      Patient  @relation(fields: [patientId], references: [id])
+  insurerName  String
+  // nphies payer code (e.g. the insurer's code on the platform).
+  insurerCode  String
+  policyNumber String
+  memberId     String?
+  validFrom    DateTime?
+  validTo      DateTime?
+  status       String   @default("ACTIVE")
+  eligibilityChecks EligibilityCheck[]
+  priorAuths   PriorAuthorization[]
+  claims       InsuranceClaim[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  @@index([tenantId, patientId])
+}
+
+// Real-time eligibility check (nphies Eligibility use case).
+// providerStatus is NOT_CONNECTED until the clinic's live nphies
+// account is wired; the working path is MANUAL confirm (staff records
+// the insurer's reference + result — exactly what the IG directs when
+// the electronic route is unavailable).
+model EligibilityCheck {
+  id             String            @id @default(cuid())
+  tenantId       String
+  tenant         Tenant            @relation(fields: [tenantId], references: [id])
+  branchId       String
+  branch         Branch            @relation(fields: [branchId], references: [id])
+  patientId      String
+  patient        Patient           @relation(fields: [patientId], references: [id])
+  coverageId     String?
+  coverage       PatientCoverage?  @relation(fields: [coverageId], references: [id])
+  visitId        String?
+  visit          Visit?            @relation(fields: [visitId], references: [id])
+  purpose        EligibilityPurpose @default(VALIDATION)
+  status         EligibilityStatus @default(PENDING)
+  providerStatus String            @default("NOT_CONNECTED")
+  // Reference the insurer/TPA gave (record it — later auths + claims
+  // must quote it).
+  responseRef    String?
+  // Benefits JSON: { covered: string[], copaySar?, exclusions?: string[] }
+  benefits       Json?
+  copaySar       Int?
+  checkedBy      String?
+  checkedAt      DateTime          @default(now())
+  notes          String?
+  createdAt      DateTime          @default(now())
+  @@index([tenantId, patientId])
+}
+
+// Prior authorization — must exist (and be APPROVED) before services
+// that need approval are claimed; a claim without a valid auth number
+// is rejected by nphies.
+model PriorAuthorization {
+  id             String            @id @default(cuid())
+  tenantId       String
+  tenant         Tenant            @relation(fields: [tenantId], references: [id])
+  branchId       String
+  branch         Branch            @relation(fields: [branchId], references: [id])
+  patientId      String
+  patient        Patient           @relation(fields: [patientId], references: [id])
+  visitId        String?
+  visit          Visit?            @relation(fields: [visitId], references: [id])
+  coverageId     String?
+  coverage       PatientCoverage?  @relation(fields: [coverageId], references: [id])
+  serviceDescription String
+  status         AuthStatus        @default(DRAFT)
+  authNumber     String?
+  requestedAt    DateTime?
+  decidedAt      DateTime?
+  notes          String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  @@index([tenantId, patientId])
+}
+
+// Insurance claim (nphies claim lifecycle: submit → validate → route →
+// adjudicate → remittance → payment → appeal). providerStatus is
+// NOT_CONNECTED until live nphies is wired; "submit" records the
+// submission intent (queued) — it never pretends the payer received it.
+model InsuranceClaim {
+  id             String      @id @default(cuid())
+  tenantId       String
+  tenant         Tenant      @relation(fields: [tenantId], references: [id])
+  branchId       String
+  branch         Branch      @relation(fields: [branchId], references: [id])
+  patientId      String
+  patient        Patient     @relation(fields: [patientId], references: [id])
+  visitId        String?
+  visit          Visit?      @relation(fields: [visitId], references: [id])
+  invoiceId      String?
+  invoice        Invoice?    @relation(fields: [invoiceId], references: [id])
+  coverageId     String?
+  coverage       PatientCoverage? @relation(fields: [coverageId], references: [id])
+  // Per-tenant sequence, e.g. CLM-0001. Unique per tenant, never reused.
+  claimNumber    String
+  insurerName    String
+  insurerCode    String
+  status         ClaimStatus @default(DRAFT)
+  totalSar       Int
+  insurerShareSar Int
+  patientShareSar Int
+  // ICD-10-AM diagnosis codes + SBS/ACHI service codes.
+  diagnosisCodes String[]    @default([])
+  serviceCodes   String[]    @default([])
+  authorizationRef String?
+  providerStatus String      @default("NOT_CONNECTED")
+  submittedAt    DateTime?
+  adjudicationNotes String?
+  remittanceRef  String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  @@unique([tenantId, claimNumber])
+  @@index([tenantId, branchId, status])
+}
+
+// Google Business Profile connection (per branch). Live GBP API needs
+// the clinic's Google OAuth credentials — until then the connection is
+// recorded manually (CONNECT_MANUAL) from the GBP console (placeId +
+// profile name), and sync runs are NAP-consistency checks, not live
+// API calls. No token is ever stored.
+model GoogleConnection {
+  id           String                 @id @default(cuid())
+  tenantId     String
+  tenant       Tenant                 @relation(fields: [tenantId], references: [id])
+  branchId     String
+  branch       Branch                 @relation(fields: [branchId], references: [id])
+  status       GoogleConnectionStatus @default(DISCONNECTED)
+  profileName  String?
+  placeId      String?
+  accountEmail String?
+  address      String?
+  phone        String?
+  hours        Json?
+  connectedAt  DateTime?
+  lastSyncAt   DateTime?
+  lastSyncError String?
+  syncRuns     GoogleSyncRun[]
+  reviews      GoogleReview[]
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  @@unique([tenantId, branchId])
+}
+
+// One sync attempt. When the live GBP API is not wired the run is
+// recorded as NOT_CONNECTED with a clear note — never a fake "synced".
+// For a manual connection the run compares stored GBP profile fields
+// against the branch (NAP consistency) and stores fieldResults.
+model GoogleSyncRun {
+  id           String           @id @default(cuid())
+  tenantId     String
+  tenant       Tenant           @relation(fields: [tenantId], references: [id])
+  branchId     String
+  branch       Branch           @relation(fields: [branchId], references: [id])
+  connectionId String
+  connection   GoogleConnection @relation(fields: [connectionId], references: [id])
+  status       GoogleSyncStatus @default(NOT_CONNECTED)
+  // { name: MATCH|MISMATCH|NOT_SET, address, phone, hours, photos, reviews }
+  fieldResults Json?
+  note         String?
+  createdAt    DateTime         @default(now())
+  @@index([tenantId, branchId])
+}
+
+// GBP review (imported manually from the GBP console until the API is
+// live). replyDraft is a DRAFT only — posting a reply needs live GBP.
+model GoogleReview {
+  id           String           @id @default(cuid())
+  tenantId     String
+  tenant       Tenant           @relation(fields: [tenantId], references: [id])
+  branchId     String
+  branch       Branch           @relation(fields: [branchId], references: [id])
+  connectionId String?
+  connection   GoogleConnection? @relation(fields: [connectionId], references: [id])
+  reviewerName String
+  rating       Int
+  text         String?
+  reviewDate   DateTime?
+  replyDraft   String?
+  repliedAt    DateTime?
+  createdAt    DateTime         @default(now())
+  @@index([tenantId, branchId])
 }

@@ -13,6 +13,9 @@ import { AiModule } from './ai/ai.module';
 import { WebsiteModule } from './features/website/website.module';
 import { FinanceModule } from './features/finance/finance.module';
 import { EmrModule } from './features/emr/emr.module';
+import { QaModule } from './features/qa/qa.module';
+import { InsuranceModule } from './features/insurance/insurance.module';
+import { GoogleModule } from './features/google/google.module';
 
-@Module({ imports: [PrismaModule, AuthModule, TenantsModule, BookingModule, InboxModule, BillingModule, CampaignsModule, RemindersModule, AiModule, WebsiteModule, FinanceModule, EmrModule] })
+@Module({ imports: [PrismaModule, AuthModule, TenantsModule, BookingModule, InboxModule, BillingModule, CampaignsModule, RemindersModule, AiModule, WebsiteModule, FinanceModule, EmrModule, QaModule, InsuranceModule, GoogleModule] })
 export class AppModule {}

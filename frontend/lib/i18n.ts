@@ -5,14 +5,18 @@
 import { websiteAr, websiteEn } from '@/features/website/i18n/website.i18n';
 import { financeAr, financeEn } from '@/features/finance/i18n/finance.i18n';
 import { emrAr, emrEn } from '@/features/emr/i18n/emr.i18n';
+import { qaAr, qaEn } from '@/features/qa/i18n/qa.i18n';
+import { insuranceAr, insuranceEn } from '@/features/insurance/i18n/insurance.i18n';
+import { googleAr, googleEn } from '@/features/google/i18n/google.i18n';
 
 export type Locale = 'ar-SA' | 'ar-SA-Hejazi' | 'ar-EG' | 'ar-AE' | 'ar' | 'en';
 export const ALL_LOCALES: Locale[] = ['ar-SA', 'ar-SA-Hejazi', 'ar-EG', 'ar-AE', 'ar', 'en'];
 
 const arBase = {
-  ...websiteAr, ...financeAr, ...emrAr,
+  ...websiteAr, ...financeAr, ...emrAr, ...qaAr, ...insuranceAr, ...googleAr,
   'app.name': 'كلايد — نظام العيادات', 'app.tagline': 'مفيش مريض يضيع من عيادتك تاني',
   'common.loading': 'جاري التحميل…', 'common.currency_sar': 'ر.س',
+  'common.all_branches': 'كل الفروع', 'common.error_loading': 'حصل خطأ أثناء التحميل — حاول تاني', 'common.retry': 'إعادة المحاولة',
   'booking.reason_staff': 'قرار موظف الاستقبال',
   'booking.title': 'الحجوزات', 'booking.day': 'اليوم', 'booking.empty': 'مفيش حجوزات في اليوم ده',
   'booking.new': 'حجز جديد', 'booking.doctor_id': 'معرّف الدكتور', 'booking.service_id': 'معرّف الخدمة',
@@ -38,9 +42,10 @@ const arBase = {
   'reminders.title': 'التذكيرات', 'reminders.schedule': 'جدولة التذكيرات',
 };
 const enBase = {
-  ...websiteEn, ...financeEn, ...emrEn,
+  ...websiteEn, ...financeEn, ...emrEn, ...qaEn, ...insuranceEn, ...googleEn,
   'app.name': 'CLADE — Clinics OS', 'app.tagline': 'No patient lost from your clinic again',
   'common.loading': 'Loading…', 'common.currency_sar': 'SAR',
+  'common.all_branches': 'All branches', 'common.error_loading': 'Failed to load — try again', 'common.retry': 'Retry',
   'booking.reason_staff': 'Reception staff decision',
   'booking.title': 'Bookings', 'booking.day': 'Day', 'booking.empty': 'No bookings on this day',
   'booking.new': 'New booking', 'booking.doctor_id': 'Doctor ID', 'booking.service_id': 'Service ID',

@@ -31,4 +31,13 @@ describe('i18n completeness — all 6 locales', () => {
       expect(Object.keys(dict).some((k) => k.startsWith('finance.'))).toBe(true);
     }
   });
+
+  it('slice 5 feature keys (qa + insurance + google) are included in every locale', () => {
+    for (const locale of ALL_LOCALES) {
+      const dict = localeDictionaries[locale];
+      expect(Object.keys(dict).some((k) => k.startsWith('qa.'))).toBe(true);
+      expect(Object.keys(dict).some((k) => k.startsWith('insurance.'))).toBe(true);
+      expect(Object.keys(dict).some((k) => k.startsWith('google.'))).toBe(true);
+    }
+  });
 });
