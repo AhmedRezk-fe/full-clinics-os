@@ -1,0 +1,52 @@
+# Test profile — runs the test suite inside Docker, against the same
+# postgres + redis services as the dev stack.
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml --profile test up --build --abort-on-container-exit
+# No service here is started by plain `docker compose up`.
+
+services:
+  postgres:
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-clade}
+
+  backend-test:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    profiles: ["test"]
+    environment:
+      # Unit tests only — they never open a DB connection. This URL just
+      # has to point at the database the postgres service actually creates.
+      DATABASE_URL: postgres://${POSTGRES_USER:-clade}:${POSTGRES_PASSWORD:-clade_dev_password}@postgres:5432/${POSTGRES_DB:-clade}
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: test-access-secret
+      JWT_REFRESH_SECRET: test-refresh-secret
+      AI_SERVICE_URL: http://ai-service:8001
+      AI_SERVICE_TOKEN: test-ai-service-token
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # Unit tests only — they do not need a live database.
+    command: ["sh", "-c", "npx tsc --noEmit && npm test"]
+
+  frontend-test:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    profiles: ["test"]
+    command: ["sh", "-c", "npm run typecheck"]
+
+  ai-test:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    profiles: ["test"]
+    environment:
+      AI_SERVICE_TOKEN: test-ai-service-token
+    command:
+      [
+        "sh",
+        "-c",
+        "python -m compileall -q main.py && uvicorn main:app --host 0.0.0.0 --port 8001 & sleep 5 && python -c \"import urllib.request; print(urllib.request.urlopen('http://localhost:8001/health').read())\"",
+      ]
