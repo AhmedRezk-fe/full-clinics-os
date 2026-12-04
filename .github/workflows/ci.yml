@@ -70,7 +70,7 @@ jobs:
       - name: Prisma generate
         working-directory: backend
         run: npx prisma generate
-                - name: Typecheck
+      - name: Typecheck
         working-directory: backend
         run: npx tsc --noEmit
       - name: Prisma validate
