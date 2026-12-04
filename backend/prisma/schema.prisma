@@ -1,0 +1,57 @@
+// Prisma schema — Foundation. Every clinic-owned table carries tenant_id;
+// every booking/patient/invoice/finance row also carries branch_id.
+// Money is NEVER mixed across branches: branch_id is immutable after issue.
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+enum Role {
+  OWNER
+  ADMIN
+  MANAGER
+  RECEPTIONIST
+  DOCTOR
+  FINANCE
+  VIEWER
+}
+model Tenant {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  // Saudi default language; see docs on i18n. ar-SA = Saudi Arabic.
+  locale    String   @default("ar-SA")
+  branches  Branch[]
+  users     User[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+model Branch {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  name      String
+  city      String
+  users     User[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([tenantId])
+}
+model User {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  branchId  String?
+  branch    Branch?  @relation(fields: [branchId], references: [id])
+  email     String
+  name      String?
+  role      Role     @default(VIEWER)
+  // Auth provider: google | apple | email. Password hash only for email.
+  provider  String   @default("email")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([tenantId, email])
+  @@index([tenantId, branchId])
+}
