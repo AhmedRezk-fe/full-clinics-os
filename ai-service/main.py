@@ -2,15 +2,23 @@
 the ONLY caller; the frontend never calls this service directly.
 Auth: X-AI-Service-Token header. Scaffold only — LLM/RAG/STT/TTS in AI slice."""
 
+import hmac
+import os
+
 from fastapi import FastAPI, Header, HTTPException
 
 app = FastAPI(title="CLADE AI Service")
 
 
 def require_service_token(token: str | None) -> None:
-    # TODO: compare against AI_SERVICE_TOKEN from env (constant-time).
-    if not token:
-        raise HTTPException(status_code=401, detail="missing service token")
+    # Audit fix: presence-only check accepted ANY non-empty token. Now the
+    # token is compared (constant-time) against AI_SERVICE_TOKEN from env,
+    # and the service fails closed when the env token is not configured.
+    expected = os.environ.get("AI_SERVICE_TOKEN", "")
+    if not expected:
+        raise HTTPException(status_code=401, detail="service token not configured")
+    if not token or not hmac.compare_digest(token, expected):
+        raise HTTPException(status_code=401, detail="invalid service token")
 
 
 @app.get("/health")
